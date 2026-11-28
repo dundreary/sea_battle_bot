@@ -1,5 +1,7 @@
 import os
 import logging
+import re
+from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from telegram.ext import ContextTypes
 import config
@@ -31,11 +33,21 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                      "sending /start without a WebApp button")
         await update.message.reply_text(_(user, 'text'), parse_mode="HTML")
         return
-    url = base
-    if "?" in url:
-        url += "&v=2"
+    parts = urlparse(base)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    query["v"] = "2"
+    # Deep link: /start CODE opens the Mini App with the invite code already
+    # in the start parameter, so the client can auto-join that exact game.
+    payload = ""
+    if context.args:
+        candidate = str(context.args[0]).strip().upper()
+        if re.fullmatch(r"[A-Z0-9]{4,8}", candidate):
+            payload = candidate
+    if payload:
+        query["startapp"] = payload
     else:
-        url += "?v=2"
+        query.pop("startapp", None)
+    url = urlunparse(parts._replace(query=urlencode(query)))
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton(_(user, 'btn'), web_app=WebAppInfo(url=url))
     ]])

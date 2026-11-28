@@ -4,6 +4,7 @@ let bgSelected=null, bgMoveTargets=[], bgVariant='short';
 let _lastBGSig=null;
 let _bgRefreshing=false;
 let _bgLastDiceSig='';
+let _bgEventCode=null, _bgEventCursor=null, _bgPlaying=false, _bgPendingState=null;
 
 const BG_CHECKER_COLORS = {1:'white',[-1]:'black'};
 
@@ -111,17 +112,7 @@ async function bgRefreshState(){
  }
  if(!bgCode)return;
  const st=res.state;
- // Real-time opponent reveal: when the friend just rolled (their dice are
- // surfaced) and it is now our turn, announce what they threw.
- if(!st.solo && st.last_roller!==st.my_color && st.last_roll && st.last_roll.length && st.turn===st.my_color){
- const key=st.last_roll.join(',')+':'+st.last_roller;
- if(key!==bgSeenRoll){
- bgSeenRoll=key;
- const dice=st.last_roll.map(d=>[1,2,3,4,5,6][d-1]||d).join('');
- showRevealBanner({ru:'Соперник выбросил '+dice,uk:'Суперник викидав '+dice,en:'Opponent rolled '+dice}[lang]);
- }
- }
- const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves]);
+ const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_events]);
  if(sig===_lastBGSig) return;
  _lastBGSig = sig;
  bgShowGame(res.state);
@@ -130,8 +121,18 @@ async function bgRefreshState(){
  }
 }
 
+async function bgUndoFirstRoll(){
+ const res=await api('/api/bg_undo_first_roll',{code:bgCode});
+ if(res===null){ showRetry(t('error'), ()=>bgUndoFirstRoll()); return; }
+ if(!res||!res.ok){ setStatus(res && res.error ? res.error : t('error')); return; }
+ _lastBGSig=null;
+ if(_rollAckShown) _rollAckShown[bgCode]=false;
+ bgShowGame(res.state);
+}
+
 async function bgShowGame(st, keepSelection=false){
  if(!st || !bgCode || st.code !== bgCode) return;
+ if(_bgPlaying){_bgPendingState=st;return;}
  bgState=st;
  showIncomingMessages(st.messages);
  if(!keepSelection){
@@ -163,11 +164,40 @@ async function bgShowGame(st, keepSelection=false){
  el.className='btn-col';
  // Opening toss now renders in the modal popup; surrender stays reachable
  // outside it. The popup re-renders idempotently on each poll.
- showFirstRollPopup(st, 'bgRollFirst', 'bgRerollFirst', { solo: st.solo, code: bgCode, proceedFn: () => { _lastBGSig = null; bgRefreshState(); } });
+ showFirstRollPopup(st, 'bgRollFirst', 'bgRerollFirst', { solo: st.solo, code: bgCode, undoFn: 'bgUndoFirstRoll', proceedFn: () => { _lastBGSig = null; bgRefreshState(); } });
  const _ov = document.getElementById('firstRollPopupOverlay'); if(_ov) _ov.classList.add('bg-roll-popup');
  el.innerHTML = `<button class="btn outline" onclick="bgSurrender()">${st.solo ? t('quit') : t('surrender')}</button>`;
  return;
  }
+ }
+ if(_bgEventCode!==bgCode){_bgEventCode=bgCode;_bgEventCursor=null;}
+ const events=st.visual_events||[];
+ if(_bgEventCursor===null){
+  _bgEventCursor=events.length?events[events.length-1].id:0;
+ }else{
+  const unseen=events.filter(e=>e.id>_bgEventCursor);
+  if(unseen.length)_bgEventCursor=unseen[unseen.length-1].id;
+  const opponentEvents=unseen.filter(e=>e.actor!==st.my_color);
+  if(opponentEvents.length){
+   _bgPlaying=true;
+   const code=bgCode;
+   try{
+    for(const event of opponentEvents){
+     if(bgCode!==code) break;
+     const view={...st,board:event.board,bar:event.bar,off:event.off,head_black:event.head_black,
+      my_turn:false,legal_moves:[],last_move:event.move?[event.move]:[],_displayDice:event.dice,
+      _animateDice:event.kind==='roll'};
+     bgRenderBoard(view);
+     if(event.kind==='roll') _bgLastDiceSig=(event.dice||[]).join(',');
+     $('bgActions').innerHTML='';
+     setStatus({ru:'Ход соперника…',uk:'Хід суперника…',en:'Opponent’s turn…'}[lang],'');
+     await _aiDelay(event.kind==='roll'?1100:650);
+    }
+   }finally{_bgPlaying=false;}
+   if(bgCode!==code){const next=_bgPendingState;_bgPendingState=null;if(next && next.code===bgCode) bgShowGame(next);return;}
+   const next=_bgPendingState||st; _bgPendingState=null;
+   return bgShowGame(next);
+  }
  }
  if(st.phase==='playing'&& st.solo && !st.my_turn && !_bgBotOpening){
  _bgBotOpening = true;
@@ -368,11 +398,14 @@ function bgRenderBoard(st){
  const barLabel={ru:'Бар',uk:'Бар',en:'Bar'}[lang] || 'Bar';
  if(st.variant!=='long'){
  for(const [index,color] of [[1,'black'],[0,'white']]){
+ if(!bar[index]) continue;
  const item=document.createElement(bar[index]>0 && myTurn && st.my_color===(index===0?1:-1) && moveMap[-1] ? 'button':'span');
  item.className='bg-bar-item'+(bgSelected===-1 && st.my_color===(index===0?1:-1)?' selected':'');
- const chip=document.createElement('span'); chip.className='bg-bar-chip '+color;
- const count=document.createElement('span'); count.textContent=barLabel+' '+bar[index];
- item.append(chip,count);
+ item.setAttribute('aria-label',barLabel+': '+bar[index]);
+ for(let n=0;n<Math.min(bar[index],5);n++){
+  const chip=document.createElement('span'); chip.className='bg-bar-chip '+color; item.appendChild(chip);
+ }
+ if(bar[index]>5){const count=document.createElement('span');count.className='bg-bar-overflow';count.textContent='+'+(bar[index]-5);item.appendChild(count);}
  if(item.tagName==='BUTTON'){
  item.type='button'; item.setAttribute('aria-label',t('bgBarSelect')+' ('+bar[index]+')');
  item.onclick=(e)=>{e.stopPropagation();bgSelectSource(-1);};
@@ -380,12 +413,33 @@ function bgRenderBoard(st){
  barSummary.append(item);
  }
  }
+ const displayDice=st._displayDice||st.dice||[];
+ if(displayDice.length){
+ const diceDiv=document.createElement('div');
+ diceDiv.className='bg-dice bg-center-dice';
+ const signature=displayDice.join(',');
+ const animate=!!st._animateDice || (!st._displayDice && signature!==_bgLastDiceSig);
+ for(let i=0;i<displayDice.length;i++){
+  const die=document.createElement('span');
+  die.className='bg-die pd-dot-die'+(!st._displayDice && i<(st.used_dice||0)?' used':'')+(animate?' rolling':'');
+  die.innerHTML=pdDieInner();
+  const faces=die.querySelector('.pd-faces');
+  if(faces) faces.style.transform='translateY(-'+((displayDice[i]-1)*100/6)+'%)';
+  die.setAttribute('role','img');
+  die.setAttribute('aria-label',({ru:'Кость',uk:'Кістка',en:'Die'}[lang]||'Die')+': '+displayDice[i]);
+  if(animate)setTimeout(()=>die.classList.remove('rolling'),950);
+  diceDiv.appendChild(die);
+ }
+ if(!st._displayDice)_bgLastDiceSig=signature;
+ barSummary.insertBefore(diceDiv,barSummary.children[1]||null);
+ }else if(!st._displayDice){_bgLastDiceSig='';}
  if(bgSelected!==null && moveMap[bgSelected] && moveMap[bgSelected].has(-1)){
  const bearOff=document.createElement('button');
  bearOff.className='bg-bear-off';
- bearOff.textContent=t('bgBearOff');
+ bearOff.textContent={ru:'Снять',uk:'Зняти',en:'Bear off'}[lang];
+ bearOff.setAttribute('aria-label',t('bgBearOff'));
  bearOff.onclick=(e)=>{e.stopPropagation();bgDoMove(bgSelected,-1);};
- barSummary.replaceChildren(bearOff);
+ barSummary.appendChild(bearOff);
  }
  wrap.appendChild(barSummary);
 
@@ -432,29 +486,9 @@ function bgRenderDice(st){
  return;
  }
  if(!st.my_turn) return;
- const diceDiv=document.createElement('div');
- diceDiv.className='bg-dice';
- const used=st.used_dice||0;
- for(let i=0;i<dice.length;i++){
- const die=document.createElement('div');
- die.className='bg-die'+(i<used?'used':'');
- die.textContent=dice[i];
- diceDiv.appendChild(die);
- }
  const movePanel=document.createElement('div');
  movePanel.className='bg-move-panel';
- movePanel.appendChild(diceDiv);
  cont.appendChild(movePanel);
- // Animate a fresh toss (only when the dice actually changed) so the tumble
- // plays once on roll, not on every poll re-render.
- const sig = (dice||[]).join(',');
- if(sig && sig !== _bgLastDiceSig){
- diceDiv.querySelectorAll('.bg-die:not(.used)').forEach(d => {
- d.classList.add('rolling');
- setTimeout(() => d.classList.remove('rolling'), 900);
- });
- }
- _bgLastDiceSig = sig;
  if(st.my_turn && bgSelected===null){
  const moveHint=document.createElement('div');
  moveHint.className='bg-info';
@@ -479,10 +513,9 @@ function bgRenderActions(st){
  let html='';
  if(st.phase==='playing'&& !st.solo && !st.opponent_joined){
  setStatus({ru:'Ожидание друга...',uk:'Очікування друга...',en:'Waiting for opponent...'}[lang],'');
+ html+=`<div class="btn-row"><button class="btn primary" onclick="shareBgGame()">${t('inviteFriend')}</button></div>`;
  }else if(st.my_turn && st.phase==='playing'){
  setStatus(t('bgYourTurn'),'battle');
- const inviteBtn=st.solo||st.opponent_joined?'':`<button class="btn primary" onclick="shareBgGame()"> ${t('inviteFriend')}</button>`;
- if(inviteBtn) html+=`<div class="btn-row">${inviteBtn}</div>`;
  }else if(st.phase==='playing'){
  setStatus(t('bgOppTurn'),'');
  }

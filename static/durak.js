@@ -163,6 +163,14 @@ function dkRender(st){
    (st.my_turn ? t('durakYourTurn') : t('durakOpponentTurn'));
  $('dkInfo').innerHTML = `<span><b>${t('durak')}</b> · ${st.code}</span><span>${role} · ${mine}</span>`;
  $('dkTrump').innerHTML = `${t('durakTrump')}: ${st.trump_card ? dkCardHtml(st.trump_card,true) : '—'} &nbsp; ${t('durakDeck')}: ${st.deck_count} &nbsp; ${t('durakCardsLeft')}: ${st.opponent_count}`;
+ let hint='';
+ if(st.phase==='waiting') hint=t('durakCodeHint');
+ else if(st.phase==='finished') hint='';
+ else if(st.role==='attacker' && st.phase==='attack') hint=t('durakHintAttack');
+ else if(st.role==='attacker' && st.phase==='throw') hint=t('durakHintThrow');
+ else if(st.role==='defender' && st.phase==='defend') hint=t('durakHintDefend');
+ else if(st.role==='defender' && st.phase==='throw') hint=t('durakHintWait');
+ $('dkHint').textContent=hint;
  if(!st.table.length){
  $('dkTable').innerHTML = `<span style="color:var(--text-hint);font-size:13px">${t('durakTable')}: —</span>`;
  } else {
@@ -172,11 +180,13 @@ function dkRender(st){
    ? dkCardHtml(pair.attack)
    : `<button type="button" class="dk-attack${selected?' selected':''}" data-id="${pair.id}" aria-pressed="${selected}" aria-label="${t('durakAttack')} ${i+1}">${dkCardHtml(pair.attack)}</button>`;
  const defense = pair.defense ? `<span class="dk-pair-marker">→</span>${dkCardHtml(pair.defense)}` : `<span class="dk-pair-marker">?</span>`;
- return `<span class="dk-pair">${attack}${defense}</span>`;
+ return `<span class="dk-pair"><span>${attack}${defense}<span class="dk-pair-label">${pair.defense?'✓ '+(t('durakDefend')||'beat'):'…'}</span></span></span>`;
  }).join('');
  }
+ const legalIds=new Set((st.legal_actions||[]).map(a=>a.card_id).filter(v=>v!=null));
+ const handActive=legalIds.size>0;
  $('dkHand').innerHTML = st.hand.length
-   ? st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}"><span class="dk-rank">${dkRank(c)}</span><span class="dk-suit">${dkSuit(c)}</span></button>`).join('')
+   ? st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', доступна':''}" ${legalIds.has(c.id)?'':'disabled'}><span class="dk-rank">${dkRank(c)}</span><span class="dk-suit">${dkSuit(c)}</span></button>`).join('')
    : `<span style="color:var(--text-hint);font-size:13px">—</span>`;
  $('dkHand').querySelectorAll('button[data-id]').forEach(btn=>{
  btn.addEventListener('click', ()=>dkPlayCard(Number(btn.dataset.id)));

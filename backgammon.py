@@ -365,6 +365,22 @@ class BackgammonGame(BaseGame):
         self.head_first_roll: bool = True
         self.head_moves: int = 0
         self.opened_players: List[int] = []
+        self.visual_events: List[Dict[str, Any]] = []
+        self.visual_seq = 0
+        # Opening die can be rolled back until the first checker actually moves.
+        self.opening_roll_done = False
+        self.first_roll_swapped = False
+        self.opening_moves_made = False
+
+    def _record_visual_event(self, kind, move=None):
+        self.visual_seq += 1
+        event = {'id': self.visual_seq, 'actor': self.turn, 'kind': kind,
+                 'board': list(self.board), 'bar': list(self.bar), 'off': list(self.off),
+                 'head_black': self.head_black, 'dice': list(self.last_roll)}
+        if move is not None:
+            event['move'] = list(move)
+        self.visual_events.append(event)
+        self.visual_events = self.visual_events[-32:]
 
     @property
     def current_player(self):
@@ -398,17 +414,44 @@ class BackgammonGame(BaseGame):
             winner = res["winner"]
             if winner == 2 and not self.solo:
                 self.player1_id, self.player2_id = self.player2_id, self.player1_id
+                self.first_roll_swapped = True
             if (winner == 1) or (winner == 2 and not self.solo):
                 self.turn = WHITE
             else:
                 self.turn = BLACK
             self.phase = 'playing'
+            self.opening_roll_done = True
             if self.variant == 'short':
                 self.dice = [self.first_roll[1], self.first_roll[2]]
                 self.used_dice = 0
                 self.last_roll = list(self.dice)
                 self.last_roller = self.turn
+                self._record_visual_event('roll')
         return res
+
+    def undo_first_roll(self, uid: int) -> Optional[Dict]:
+        """Roll back the opening dice before the first checker is moved."""
+        if self.player_color(uid) is None or self.phase != 'playing':
+            return None
+        if not self.opening_roll_done or self.opening_moves_made:
+            return None
+        if self.first_roll_swapped:
+            self.player1_id, self.player2_id = self.player2_id, self.player1_id
+            self.first_roll_swapped = False
+        self.reset_first_roll()
+        self.phase = 'roll'
+        self.turn = WHITE
+        self.dice = []
+        self.used_dice = 0
+        self.head_first_roll = True
+        self.head_moves = 0
+        self.last_roll = []
+        self.last_roller = None
+        self.visual_events = []
+        self.visual_seq = 0
+        self.opening_roll_done = False
+        self.opening_moves_made = False
+        return self.get_state(uid)
 
     def roll(self, uid: int) -> Optional[Dict]:
         color = self.player_color(uid)
@@ -422,14 +465,15 @@ class BackgammonGame(BaseGame):
         self.used_dice = 0
         self.last_roll = list(self.dice)
         self.last_roller = color
+        self._record_visual_event('roll')
         return self.get_state(uid)
 
     def _skip_blocked_dice(self):
         if self.used_dice < len(self.dice) and not self._turn_choices():
             self.used_dice = len(self.dice)
 
-    def _turn_choices(self):
-        """First moves from sequences using the greatest possible number of dice."""
+    def _turn_paths(self):
+        """Legal sequences using the greatest possible number of dice."""
         remaining = self.dice[self.used_dice:]
         head = 11 if self.variant == 'long2' and self.turn == BLACK else HEAD
         def search(board, hb, bar, off, dice, head_moves):
@@ -453,7 +497,24 @@ class BackgammonGame(BaseGame):
         if longest == 1 and len(remaining) == 2 and remaining[0] != remaining[1]:
             largest = max(p[0][0] for p in paths)
             paths = [p for p in paths if p[0][0] == largest]
-        return list(dict.fromkeys(p[0] for p in paths))
+        return paths
+
+    def _turn_choices(self):
+        return list(dict.fromkeys(path[0] for path in self._turn_paths()))
+
+    def _combined_paths(self):
+        """Continuous legal moves of one checker, including bearing off."""
+        paths = {}
+        for sequence in self._turn_paths():
+            start = sequence[0][1][0]
+            previous = sequence[0][1][1]
+            for end in range(1, len(sequence)):
+                _, (src, dst) = sequence[end]
+                if previous < 0 or src != previous:
+                    break
+                previous = dst
+                paths.setdefault((start, dst), sequence[:end+1])
+        return paths
 
     def _legal_for_die(self, die_val):
         moves = legal_moves_for_die(self.board, self.head_black, self.bar, self.off,
@@ -492,6 +553,8 @@ class BackgammonGame(BaseGame):
                     self.head_moves += 1
                 self.dice[i], self.dice[self.used_dice] = self.dice[self.used_dice], self.dice[i]
                 self.used_dice += 1
+                self._record_visual_event('move', (from_idx, to_idx))
+                self.opening_moves_made = True
                 return True
         return False
 
@@ -517,7 +580,20 @@ class BackgammonGame(BaseGame):
             self._finish_turn(run_bot=True)
             return self.get_state(uid)
 
+        combined = self._combined_paths().get((from_idx, to_idx))
         ok = self._make_single_move(from_idx, to_idx)
+        if not ok and combined:
+            head = 11 if self.variant == 'long2' and self.turn == BLACK else HEAD
+            for die, (src, dst) in combined:
+                i = self.dice.index(die, self.used_dice)
+                self.head_black = apply_move(self.board, self.head_black, self.bar, self.off,
+                                             self.turn, src, dst, self.variant)
+                if self.variant in ('long', 'long2') and src == head:
+                    self.head_moves += 1
+                self.dice[i], self.dice[self.used_dice] = self.dice[self.used_dice], self.dice[i]
+                self.used_dice += 1
+                self._record_visual_event('move', (src, dst))
+            ok = True
         if not ok:
             return None
 
@@ -629,6 +705,7 @@ class BackgammonGame(BaseGame):
         self.last_roll = list(self.dice)
         self.last_roller = BLACK
         self.last_move = []
+        self._record_visual_event('roll')
         expert = self.difficulty >= 4
         while self.used_dice < len(self.dice):
             die_val = self.dice[self.used_dice]
@@ -670,6 +747,7 @@ class BackgammonGame(BaseGame):
         moves_for_current: List[Tuple[int, int]] = []
         if my_turn and remaining:
             moves_for_current = [move for _, move in self._turn_choices()]
+            moves_for_current.extend(self._combined_paths())
         return {
             'code': self.code,
             'solo': self.solo,
@@ -692,6 +770,9 @@ class BackgammonGame(BaseGame):
             'last_move': self.last_move,
             'last_roll': list(self.last_roll),
             'last_roller': self.last_roller,
+            'visual_events': list(self.visual_events),
+            'can_undo_first_roll': bool(self.opening_roll_done and not self.opening_moves_made
+                                        and self.phase == 'playing'),
             'legal_moves': [[list(m) for m in [[f, t]]] for f, t in moves_for_current],
             'my_roll': self.first_roll.get(self.player_num(uid)),
             'opp_roll': (self.first_roll.get(3 - self.player_num(uid))
@@ -719,6 +800,11 @@ class BackgammonGame(BaseGame):
             'last_move': self.last_move,
             'last_roll': list(self.last_roll),
             'last_roller': self.last_roller,
+            'visual_events': list(self.visual_events),
+            'visual_seq': self.visual_seq,
+            'opening_roll_done': self.opening_roll_done,
+            'first_roll_swapped': self.first_roll_swapped,
+            'opening_moves_made': self.opening_moves_made,
             'first_roll': self.first_roll_dict(),
             'head_first_roll': self.head_first_roll,
             'head_moves': self.head_moves,
@@ -749,6 +835,11 @@ class BackgammonGame(BaseGame):
         game.last_move = data.get('last_move')
         game.last_roll = list(data.get('last_roll', []))
         game.last_roller = data.get('last_roller')
+        game.visual_events = list(data.get('visual_events', []))[-32:]
+        game.visual_seq = data.get('visual_seq', 0)
+        game.opening_roll_done = data.get('opening_roll_done', False)
+        game.first_roll_swapped = data.get('first_roll_swapped', False)
+        game.opening_moves_made = data.get('opening_moves_made', False)
         game.head_first_roll = data.get('head_first_roll', True)
         game.head_moves = data.get('head_moves', 0)
         game.opened_players = data.get('opened_players', [])

@@ -1673,6 +1673,22 @@ def _handle_bg_reroll_first(data, uid, code):
     save()
     return {"ok": True, "state": game.get_state(uid)}
 
+def _handle_bg_undo_first_roll(data, uid, code):
+    game, err = _get_game(bg_games, code, uid)
+    if err:
+        return err
+    if game.player_color(uid) is None:
+        return {"error": "not_in_game"}
+    state = game.undo_first_roll(uid)
+    if state is None:
+        return {"error": "cannot_undo_first_roll"}
+    _mark_active(game, uid)
+    save()
+    pending = _notify_opponent(
+        game, uid, "🎲 Соперник отменил первый бросок.", "bg_undo_first_roll")
+    return {"ok": True, "state": state}, pending
+
+
 def _handle_bg_state(data, uid, code):
     return _state_game(bg_games, code, uid, lambda g, u: g.get_state(u))
 
@@ -1988,6 +2004,7 @@ _HANDLERS = {
     "/api/bg_join": _handle_bg_join,
     "/api/bg_roll_first": _handle_bg_roll_first,
     "/api/bg_reroll_first": _handle_bg_reroll_first,
+    "/api/bg_undo_first_roll": _handle_bg_undo_first_roll,
     "/api/bg_state": _handle_bg_state,
     "/api/bg_roll": _handle_bg_roll,
     "/api/bg_move": _handle_bg_move,
@@ -2010,6 +2027,7 @@ NOTIFY_PATHS = {
     "/api/pd_join", "/api/pd_roll_first", "/api/pd_score", "/api/pd_surrender",
     "/api/checkers_join", "/api/checkers_roll_first", "/api/checkers_move", "/api/checkers_surrender",
     "/api/bg_join", "/api/bg_roll_first", "/api/bg_move", "/api/bg_surrender",
+    "/api/bg_undo_first_roll",
     "/api/durak_join", "/api/durak_attack", "/api/durak_defend",
     "/api/durak_take", "/api/durak_end_attack", "/api/durak_bot_turn",
     "/api/durak_surrender",

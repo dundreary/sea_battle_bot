@@ -195,6 +195,11 @@ const LANG = {
  durakCodeHint: 'Отправь код другу, чтобы он подключился',
  durakInvite: 'Пригласить друга',
  dkStale: 'Состояние изменилось, обновляем…',
+ bgUndoFirst: 'Вернуть первый кубик',
+ durakHintAttack: 'Ваш ход: выберите карту для атаки',
+ durakHintThrow: 'Соперник взял карты — можно подбросить карты того же достоинства или закончить атаку',
+ durakHintDefend: 'Выберите карту соперника, затем свою карту для отбоя, либо возьмите карты',
+ durakHintWait: 'Ожидаем атаку соперника',
  durakNewSolo: 'Играть с ботом',
  durakNewMulti: 'Играть с другом',
  durakContinue: 'Продолжить игру',
@@ -402,6 +407,11 @@ const LANG = {
  durakCodeHint: 'Надішли код другові, щоб він підключився',
  durakInvite: 'Запросити друга',
  dkStale: 'Стан змінився, оновлюємо…',
+ bgUndoFirst: 'Повернути перший кубик',
+ durakHintAttack: 'Ваш хід: виберіть карту для атаки',
+ durakHintThrow: 'Суперник взяв карти — можна підкинути карти такої самої гідності або закінчити атаку',
+ durakHintDefend: 'Виберіть карту суперника, потім свою карту для відбою, або візьміть карти',
+ durakHintWait: 'Чекаємо на атаку суперника',
  durakNewSolo: 'Грати з ботом',
  durakNewMulti: 'Грати з другом',
  durakContinue: 'Продовжити гру',
@@ -609,6 +619,11 @@ const LANG = {
  durakCodeHint: 'Send the code to a friend to join',
  durakInvite: 'Invite a friend',
  dkStale: 'State changed, refreshing…',
+ bgUndoFirst: 'Undo first die',
+ durakHintAttack: 'Your move: choose a card to attack',
+ durakHintThrow: 'Opponent took the cards — throw matching ranks or end the attack',
+ durakHintDefend: 'Pick an attack card, then your card to beat it, or take the cards',
+ durakHintWait: 'Waiting for the opponent to attack',
  durakNewSolo: 'Play the bot',
  durakNewMulti: 'Play a friend',
  durakContinue: 'Continue game',
@@ -1246,6 +1261,9 @@ else {
   // pointless tap.
   const won = st.my_roll > st.opp_roll;
   footSlot = `<div class="roll-result ${won?'roll-win':'roll-lose'}">${won ? t('rollYouFirst') : t('rollOppFirst')}</div>`;
+  if(st.can_undo_first_roll && o.undoFn){
+   footSlot += `<button class="btn-link" style="margin-top:6px;font-size:12px" onclick="window['${o.undoFn}']()">${t('bgUndoFirst')}</button>`;
+  }
   }
 
  return `<div class="roll-stage">
@@ -1308,10 +1326,11 @@ function showFirstRollPopup(st, rollFn, rerollFn, opts){
  }
  _rollPopupCode = code;
  _rollPopupProceed = proceedFn;
- const popupSignature=JSON.stringify([code,st.my_roll,st.opp_roll,solo,rollFn,rerollFn]);
+ const popupSignature=JSON.stringify([code,st.my_roll,st.opp_roll,solo,rollFn,rerollFn,st.can_undo_first_roll,undoFn]);
  if(_rollPopupEl._signature===popupSignature) return;
  _rollPopupEl._signature=popupSignature;
- _rollPopupEl.innerHTML = `<div class="modal roll-popup">${_rollPopupInner(st, rollFn, rerollFn, {solo, code})}</div>`;
+ const undoFn = typeof opts.undoFn === 'string' ? opts.undoFn : null;
+ _rollPopupEl.innerHTML = `<div class="modal roll-popup">${_rollPopupInner(st, rollFn, rerollFn, {solo, code, undoFn})}</div>`;
 
  // Focus the primary action for keyboard users.
  const focusBtn = _rollPopupEl.querySelector('#rollBtn, #closeRollBtn');
@@ -1357,7 +1376,7 @@ function showFirstRollPopup(st, rollFn, rerollFn, opts){
  // itself. The timer is armed once per (code, decisive-resolution) and is NOT
  // cleared by re-entrant polling renders (only on a code change), so it always
  // fires even if refreshState re-enters this popup several times beforehand.
- if(decisive && proceedFn && !_rollProceedScheduled){
+ if(decisive && proceedFn && !st.can_undo_first_roll && !_rollProceedScheduled){
  _rollProceedScheduled = true;
  _rollProceedTimer = setTimeout(()=>{
  _rollProceedScheduled = false;
@@ -2620,8 +2639,26 @@ lang = detectLang();
 setLang(lang);
 initTheme();
 renderPlayerName();
+function handleStartParam(){
+ let code='';
+ try{ code=window.Telegram?.WebApp?.initDataUnsafe?.start_param || ''; }catch(e){}
+ if(!code){
+ try{ code=new URLSearchParams(location.search).get('startapp') || ''; }catch(e){}
+ }
+ code=(code||'').trim().toUpperCase();
+ if(!/^[A-Z0-9]{4,8}$/.test(code)) return;
+ try{
+ const key='sb_start_param_handled';
+ if(sessionStorage.getItem(key)===code) return;
+ sessionStorage.setItem(key,code);
+ }catch(e){}
+ // Give initTG()/session bootstrap a short head start before auto-joining.
+ setTimeout(()=>joinByCode(code), 500);
+}
+
 initTG();
 tryReconnect();
+handleStartParam();
 if(document.documentElement.dataset.telegramSdkError==='1' && /tgWebAppData=/.test(location.hash+location.search)) setStatus({ru:'Не удалось загрузить Telegram. Откройте игру заново.',uk:'Не вдалося завантажити Telegram. Відкрийте гру заново.',en:'Could not load Telegram. Reopen the game.'}[lang],'battle');
 initializingPreferences=false;
 try{

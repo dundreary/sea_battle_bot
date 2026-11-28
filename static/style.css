@@ -765,3 +765,7 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .bg-bar-item .bg-bar-chip+.bg-bar-chip{margin-left:-6px}
 @media (prefers-reduced-motion:reduce){.bg-center-dice .pd-dot-die.rolling,.bg-center-dice .pd-dot-die.rolling .pd-faces{animation:none!important}}
 .bg-center-dice .bg-die::after{display:none}
+#dkHint{min-height:20px;margin:2px 0 6px;font-size:12.5px;color:var(--durak-accent);text-align:center}
+.dk-card.legal{outline:2px solid var(--durak-accent);outline-offset:1px;box-shadow:0 0 0 3px color-mix(in srgb,var(--durak-accent) 22%,transparent)}
+.dk-card.idle{opacity:.5}
+.dk-pair-label{font-size:10px;color:var(--text-hint);display:block;text-align:center;margin-top:2px}

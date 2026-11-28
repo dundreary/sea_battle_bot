@@ -1438,3 +1438,14 @@ check("was_waiting = game.phase == PHASE_WAITING" in _dk_api_src2 and '"cancelle
       "waiting Durak surrender cancels without stats")
 check('"cancelled"' in open("durak.py").read(),
       "durak.py has an explicit cancelled phase")
+_bot_src2 = open("bot.py").read()
+check("startapp" in _bot_src2 and "context.args" in _bot_src2,
+      "bot.py passes /start CODE into WebApp startapp")
+check("function handleStartParam" in _common_src and "start_param" in _common_src,
+      "common.js auto-joins a game from the Mini App start parameter")
+check('"/api/bg_undo_first_roll"' in _dk_api_src2,
+      "api.py registers the backgammon first-die undo route")
+check("function bgUndoFirstRoll" in open("static/backgammon.js").read(),
+      "backgammon.js exposes first-die undo action")
+check("legalIds.has(c.id)" in _dk_js and "dkHint" in _dk_js,
+      "durak.js highlights playable cards and shows phase hints")
