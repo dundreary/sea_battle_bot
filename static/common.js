@@ -1326,10 +1326,10 @@ function showFirstRollPopup(st, rollFn, rerollFn, opts){
  }
  _rollPopupCode = code;
  _rollPopupProceed = proceedFn;
+ const undoFn = typeof opts.undoFn === 'string' ? opts.undoFn : null;
  const popupSignature=JSON.stringify([code,st.my_roll,st.opp_roll,solo,rollFn,rerollFn,st.can_undo_first_roll,undoFn]);
  if(_rollPopupEl._signature===popupSignature) return;
  _rollPopupEl._signature=popupSignature;
- const undoFn = typeof opts.undoFn === 'string' ? opts.undoFn : null;
  _rollPopupEl.innerHTML = `<div class="modal roll-popup">${_rollPopupInner(st, rollFn, rerollFn, {solo, code, undoFn})}</div>`;
 
  // Focus the primary action for keyboard users.

@@ -1449,3 +1449,6 @@ check("function bgUndoFirstRoll" in open("static/backgammon.js").read(),
       "backgammon.js exposes first-die undo action")
 check("legalIds.has(c.id)" in _dk_js and "dkHint" in _dk_js,
       "durak.js highlights playable cards and shows phase hints")
+_roll_src = _common_src[_common_src.find('function showFirstRollPopup'):_common_src.find('function closeFirstRollPopup')]
+check(_roll_src.index('const undoFn') < _roll_src.index('const popupSignature'),
+      "showFirstRollPopup declares undoFn before using it in the signature")
