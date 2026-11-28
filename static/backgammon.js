@@ -386,7 +386,8 @@ function bgRenderBoard(st){
  wrap.appendChild(rightHalf);
  const barSummary=document.createElement('div');
  barSummary.className='bg-bar-summary';
- barSummary.textContent=`●  Бар ${bar[1]}     ·     Бар ${bar[0]}  ○`;
+ const barLabel={ru:'Бар',uk:'Бар',en:'Bar'}[lang] || 'Bar';
+ barSummary.textContent=`●  ${barLabel} ${bar[1]}     ·     ${barLabel} ${bar[0]}  ○`;
  if(bgSelected!==null && moveMap[bgSelected] && moveMap[bgSelected].has(-1)){
  const bearOff=document.createElement('button');
  bearOff.className='bg-bear-off';
@@ -406,7 +407,7 @@ function bgRenderBoard(st){
  const score=document.createElement('span'); score.textContent=labels[2]+' '+count;
  row.append(label,score); return row;
  };
- cont.append(playerRow('● '+labels[0],off[1-myIndex]||0),wrap,playerRow('○ '+labels[1],off[myIndex]||0));
+ cont.append(playerRow((myIndex===0?'● ':'○ ')+labels[0],off[1-myIndex]||0),wrap,playerRow((myIndex===0?'○ ':'● ')+labels[1],off[myIndex]||0));
  cont.onclick=()=>{
  if(bgSelected!==null){
  bgSelected=null;
