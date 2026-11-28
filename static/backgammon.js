@@ -587,8 +587,7 @@ function leaveBgGame(){
 
 function shareBgGame(){
  if(!bgCode)return;
- copyToClipboard(bgCode,{ru:'Код скопирован OK',uk:'Код скопійовано OK',en:'Code copied OK'}[lang]);
- try{window.Telegram?.WebApp?.openTelegramLink?.(`https://t.me/share/url?url=${encodeURIComponent(bgCode)}`)}catch(e){}
+ shareGameLink(bgCode);
 }
 
 async function bgSurrender(){

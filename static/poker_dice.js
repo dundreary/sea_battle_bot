@@ -1065,8 +1065,7 @@ async function pdSurrender(){
 
 function sharePdGame(){
  if(!pdCode)return;
- copyToClipboard(pdCode,{ru:'Код скопирован OK',uk:'Код скопійовано OK',en:'Code copied OK'}[lang]);
- try{window.Telegram?.WebApp?.openTelegramLink?.(`https://t.me/share/url?url=${encodeURIComponent(pdCode)}`)}catch(e){}
+ shareGameLink(pdCode);
 }
 
 function resumePd(code){

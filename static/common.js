@@ -1650,8 +1650,27 @@ async function newMulti(strip=false){
 
 function shareGame(){
  if(!gameCode) return;
- copyToClipboard(gameCode, {ru:'Код скопирован OK',uk:'Код скопійовано OK',en:'Code copied OK'}[lang]);
- try{window.Telegram?.WebApp?.openTelegramLink?.(`https://t.me/share/url?url=${encodeURIComponent(gameCode)}`)}catch(e){}
+ shareGameLink(gameCode);
+}
+
+async function shareGameLink(code){
+ if(!botUsername) await fetchBotInfo(2);
+ if(!botUsername){
+ setStatus({ru:'Не удалось создать ссылку. Попробуйте ещё раз.',uk:'Не вдалося створити посилання. Спробуйте ще раз.',en:'Could not create the link. Please try again.'}[lang], '');
+ return;
+ }
+ const link=`https://t.me/${botUsername}?startapp=${encodeURIComponent(code)}`;
+ const shareUrl=`https://t.me/share/url?url=${encodeURIComponent(link)}`;
+ if(window.Telegram?.WebApp?.openTelegramLink){
+ window.Telegram.WebApp.openTelegramLink(shareUrl);
+ }else if(navigator.share){
+ try{await navigator.share({url:link});}catch(e){}
+ }else if(navigator.clipboard){
+ try{await navigator.clipboard.writeText(link); setStatus({ru:'Ссылка скопирована',uk:'Посилання скопійовано',en:'Link copied'}[lang], '');}
+ catch(e){setStatus(t('error'), '');}
+ }else{
+ promptDialog({ru:'Ссылка на игру',uk:'Посилання на гру',en:'Game link'}[lang], link, ()=>{});
+ }
 }
 
 function copyToClipboard(text, msg){
@@ -2352,8 +2371,8 @@ function tryReconnect(){
 
 async function checkStartParam(){
  try {
- const sp = window.Telegram?.WebApp?.initDataUnsafe?.start_param;
- if(!sp) return;
+ const sp = window.Telegram?.WebApp?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('tgWebAppStartParam');
+ if(!sp || !/^[A-Za-z0-9]{6}$/.test(sp.trim())) return;
  await joinByCode(sp.trim().toUpperCase());
  } catch(e){}
 }
