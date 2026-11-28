@@ -769,3 +769,5 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .dk-card.legal{outline:2px solid var(--durak-accent);outline-offset:1px;box-shadow:0 0 0 3px color-mix(in srgb,var(--durak-accent) 22%,transparent)}
 .dk-card.idle{opacity:.5}
 .dk-pair-label{font-size:10px;color:var(--text-hint);display:block;text-align:center;margin-top:2px}
+.bg-undo-arrow{flex:0 0 auto;width:36px;height:36px;min-width:36px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-board-alt);color:var(--text-secondary);font-size:20px;line-height:1;cursor:pointer;pointer-events:auto;touch-action:manipulation}
+.bg-undo-arrow:active{transform:scale(.94)}

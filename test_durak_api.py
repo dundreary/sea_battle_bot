@@ -116,6 +116,13 @@ class DurakApiTests(unittest.TestCase):
             {"code": code, "card_id": card_id, "revision": st["revision"]}, 1001, code)
         self.assertEqual(replay["error"], "stale_revision")
 
+    def test_solo_game_cannot_be_joined(self):
+        r = self.take_action(api._handle_durak_new_solo({"difficulty": 1}, 1001, None))
+        code = r["code"]
+        out = api._handle_durak_join({"code": code}, 2002, code)
+        self.assertEqual(out["error"], "not_found")
+        self.assertIsNone(api.durak_games[code].player2_id)
+
     def test_waiting_game_cancel_has_no_result_or_stats(self):
         r = self.take_action(api._handle_durak_new_multi({}, 1001, None))
         code = r["code"]

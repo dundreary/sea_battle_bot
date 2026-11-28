@@ -416,7 +416,9 @@ function bgRenderBoard(st){
  if(displayDice.length){
  const diceDiv=document.createElement('div');
  diceDiv.className='bg-dice bg-center-dice';
- const signature=displayDice.join(',');
+ // Dice order changes when dice are consumed; a sorted signature keeps the
+ // animation tied to a new roll, not to using an already rolled die.
+ const signature=displayDice.slice().sort((a,b)=>a-b).join(',');
  const animate=!!st._animateDice || (!st._displayDice && signature!==_bgLastDiceSig);
  for(let i=0;i<displayDice.length;i++){
   const die=document.createElement('span');
@@ -432,6 +434,15 @@ function bgRenderBoard(st){
  if(!st._displayDice)_bgLastDiceSig=signature;
  barSummary.insertBefore(diceDiv,barSummary.children[1]||null);
  }else if(!st._displayDice){_bgLastDiceSig='';}
+ if(st.can_undo_move){
+ const undo=document.createElement('button');
+ undo.className='bg-undo-arrow';
+ undo.textContent='↩';
+ undo.setAttribute('aria-label',t('bgUndoMove'));
+ undo.title=t('bgUndoMove');
+ undo.onclick=(e)=>{e.stopPropagation();bgUndoMove();};
+ barSummary.appendChild(undo);
+ }
  if(bgSelected!==null && moveMap[bgSelected] && moveMap[bgSelected].has(-1)){
  const bearOff=document.createElement('button');
  bearOff.className='bg-bear-off';
@@ -510,9 +521,6 @@ function bgRenderActions(st){
  const el=$('bgActions');
  el.className='btn-col';
  let html='';
- if(st.can_undo_move){
- html+=`<button class="btn outline" onclick="bgUndoMove()">${t('bgUndoMove')}</button>`;
- }
  if(st.phase==='playing'&& !st.solo && !st.opponent_joined){
  setStatus({ru:'Ожидание друга...',uk:'Очікування друга...',en:'Waiting for opponent...'}[lang],'');
  html+=`<div class="btn-row"><button class="btn primary" onclick="shareBgGame()">${t('inviteFriend')}</button></div>`;

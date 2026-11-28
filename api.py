@@ -1700,7 +1700,7 @@ def _handle_bg_undo_move(data, uid, code):
         return {"error": "cannot_undo_move"}
     _mark_active(game, uid)
     save()
-    return {"ok": True, "state": state}, []
+    return {"ok": True, "state": state}
 
 
 def _handle_bg_state(data, uid, code):
@@ -1861,6 +1861,8 @@ def _handle_durak_new_multi(data, uid, code):
 def _handle_durak_join(data, uid, code):
     game = durak_games.get(code)
     if game is None:
+        return {"error": "not_found"}
+    if game.solo:
         return {"error": "not_found"}
     if game.player1_id == uid:
         return {"error": "cannot_join_own_game"}
@@ -2041,8 +2043,8 @@ NOTIFY_PATHS = {
     "/api/join", "/api/confirm", "/api/roll_first", "/api/message_opponent", "/api/rematch",
     "/api/pd_join", "/api/pd_roll_first", "/api/pd_score", "/api/pd_surrender",
     "/api/checkers_join", "/api/checkers_roll_first", "/api/checkers_move", "/api/checkers_surrender",
-    "/api/bg_join", "/api/bg_roll_first", "/api/bg_move", "/api/bg_surrender",
-    "/api/bg_undo_first_roll",
+    "/api/bg_join", "/api/bg_roll_first", "/api/bg_reroll_first", "/api/bg_move",
+    "/api/bg_surrender", "/api/bg_undo_first_roll",
     "/api/durak_join", "/api/durak_attack", "/api/durak_defend",
     "/api/durak_take", "/api/durak_end_attack", "/api/durak_bot_turn",
     "/api/durak_surrender",

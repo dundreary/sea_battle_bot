@@ -448,6 +448,8 @@ class BackgammonGame(BaseGame):
         """Restore the board to just before this player's last move."""
         if self.phase != 'playing' or self.undo_uid != uid or not self.undo_snapshot:
             return None
+        if self.turn != self.player_color(uid):
+            return None
         snap = self.undo_snapshot
         self.board = list(snap['board'])
         self.head_black = snap['head_black']
@@ -689,6 +691,8 @@ class BackgammonGame(BaseGame):
         self.used_dice = 0
         self.head_moves = 0
         self.head_first_roll = False
+        self.undo_snapshot = None
+        self.undo_uid = None
         self.turn = opponent(self.turn)
 
     def _choose_medium_move(self, die_val):

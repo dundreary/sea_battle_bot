@@ -258,7 +258,7 @@ class DurakGame(BaseGame):
         pnum = self._member(uid)
         if pnum is None or pnum != self.defender or self.take_pending:
             return None
-        if self.phase not in (PHASE_DEFEND, PHASE_THROW) or not self.table:
+        if self.phase != PHASE_DEFEND or not self.table:
             return None
         if revision is not None and revision != self.revision:
             return None
@@ -398,7 +398,7 @@ class DurakGame(BaseGame):
                 legal.append({"action": "end_attack"})
         elif pnum == self.defender:
             if not self.take_pending:
-                legal = [{"action": "take"}] if self.table else []
+                legal = [{"action": "take"}] if (self.phase == PHASE_DEFEND and self.table) else []
                 legal.extend({"action": "defend", **o} for o in self._defense_options(pnum))
         return {
             "code": self.code,

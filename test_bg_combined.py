@@ -41,12 +41,25 @@ class FirstRollUndo(unittest.TestCase):
 class UndoMove(unittest.TestCase):
  def test_undo_last_move(self):
   g=BackgammonGame('UNDO02',1,2)
-  g.board=[0]*24; g.head_black=0; g.board[10]=1; g.turn=WHITE; g.dice=[4,1]; g.used_dice=0
+  g.board=[0]*24; g.head_black=0; g.board[10]=1; g.turn=WHITE; g.dice=[4,4]; g.used_dice=0
   before=list(g.board)
-  self.assertIsNotNone(g.move(1,10,15))
+  self.assertIsNotNone(g.move(1,10,14))
   self.assertNotEqual(g.board,before)
   self.assertTrue(g.get_state(1)['can_undo_move'])
   g.undo_move(1)
   self.assertEqual(g.board,before)
+  self.assertFalse(g.get_state(1)['can_undo_move'])
+  self.assertIsNone(g.undo_move(1))
+
+class UndoAfterTurnSwitch(unittest.TestCase):
+ def test_undo_is_cleared_when_turn_changes(self):
+  g=BackgammonGame('UNDO03',1,2)
+  g.board=[0]*24; g.head_black=0; g.board[10]=1; g.turn=WHITE; g.dice=[4,4,4,4]; g.used_dice=0
+  self.assertIsNotNone(g.move(1,10,14))
+  self.assertTrue(g.get_state(1)['can_undo_move'])
+  # Use all dice -> turn switches, undo must be invalidated.
+  self.assertIsNotNone(g.move(1,14,18))
+  self.assertIsNotNone(g.move(1,18,22))
+  self.assertIsNotNone(g.move(1,22,-1))
   self.assertFalse(g.get_state(1)['can_undo_move'])
   self.assertIsNone(g.undo_move(1))

@@ -154,14 +154,15 @@ class DurakEngineTests(unittest.TestCase):
 
     def test_taken_cards_include_previously_beaten_pairs(self):
         g = self.setup_table(
-            [card(1, 10, "H"), card(2, 9, "D")],
+            [card(1, 10, "H"), card(2, 10, "D")],
             [card(3, 13, "H"), card(4, 6, "C")],
         )
         g.attack(100, 1)
         g.defend(200, 1, 3)          # first pair beaten but still on table
-        self.assertEqual(len(g.table), 1)
-        g.take(200)                  # takes BOTH cards of the beaten pair
-        self.assertEqual([c["id"] for c in g.hands[2]], [4, 1, 3])
+        g.attack(100, 2)             # second attack: phase becomes defend again
+        self.assertEqual(len(g.table), 2)
+        g.take(200)                  # takes every card on the table
+        self.assertEqual([c["id"] for c in g.hands[2]], [4, 1, 3, 2])
         self.assertEqual(g.discard, [])
         self.assertTrue(g.take_pending)
 
@@ -187,6 +188,16 @@ class DurakEngineTests(unittest.TestCase):
         g.take(200)
         self.assertIn(7, g.table_ranks())
         self.assertIn(2, g._attack_options(1))
+
+    def test_take_not_allowed_after_all_attacks_beaten(self):
+        g = self.setup_table(
+            [card(1, 10, "H")], [card(2, 13, "H")]
+        )
+        g.attack(100, 1)
+        g.defend(200, 1, 2)
+        self.assertEqual(g.phase, PHASE_THROW)
+        self.assertNotIn({"action": "take"}, g.get_state(2)["legal_actions"])
+        self.assertIsNone(g.take(200))
 
     def test_throw_in_by_defense_card_rank(self):
         g = self.setup_table(

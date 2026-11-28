@@ -2620,15 +2620,7 @@ function resumeCk(code){
 }
 function tryReconnect(){
   showMenu();
- fetchBotInfo().then(() => checkStartParam());
-}
-
-async function checkStartParam(){
- try {
- const sp = window.Telegram?.WebApp?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('tgWebAppStartParam');
- if(!sp || !/^[A-Za-z0-9]{6}$/.test(sp.trim())) return;
- await joinByCode(sp.trim().toUpperCase());
- } catch(e){}
+ fetchBotInfo();
 }
 
 lang = detectLang();

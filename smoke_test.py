@@ -1454,3 +1454,26 @@ check("legalIds.has(c.id)" in _dk_js and "dkHint" in _dk_js,
 _roll_src = _common_src[_common_src.find('function showFirstRollPopup'):_common_src.find('function closeFirstRollPopup')]
 check("if(decisive && proceedFn && !_rollProceedScheduled)" in _roll_src,
       "opening roll auto-advances into the game")
+
+# Contract checks through handle_api (hundreds of handlers above call handlers
+# directly and unwrap tuples, which hid several response-shape regressions).
+import backgammon as _bg_mod
+from unittest.mock import patch as _patch
+api.bg.games.clear(); api.bg.player_games.clear()
+with _patch.object(api, '_authenticate', lambda data: 4242):
+    _out = api.handle_api('/api/bg_new_solo', '{"difficulty":2}', client_ip='contract')
+    check(isinstance(_out, dict) and _out.get('ok'), "handle_api /api/bg_new_solo returns a dict")
+    _code = _out.get('code')
+    _out2 = api.handle_api('/api/bg_reroll_first', json.dumps({'code': _code}), client_ip='contract')
+    check(isinstance(_out2, dict) and not isinstance(_out2, tuple),
+          "handle_api /api/bg_reroll_first returns a dict, not a tuple")
+    _out3 = api.handle_api('/api/bg_undo_move', json.dumps({'code': _code}), client_ip='contract')
+    check(isinstance(_out3, dict) and _out3.get('error') == 'cannot_undo_move',
+          "handle_api /api/bg_undo_move returns a dict error")
+
+_bg_js = open("static/backgammon.js").read()
+_arrow_frag = _bg_js[_bg_js.index('barSummary.insertBefore(diceDiv'):_bg_js.index('const bearOff=document.createElement')]
+check('if(st.can_undo_move){' in _arrow_frag,
+      "undo arrow renders outside the bear-off selection branch")
+check('if game.solo:' in open("api.py").read().split('def _handle_durak_join')[1].split('def ')[0],
+      "durak join rejects solo games")
