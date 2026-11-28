@@ -97,13 +97,18 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
     dir = direction(player, variant)
     bar_idx = 0 if player == WHITE else 1
 
+    def available(point: int) -> bool:
+        if not _opp_at(board, head_black, point, player, variant):
+            return True
+        return variant == 'short' and abs(board[point]) == 1
+
     if bar[bar_idx] > 0:
         if player == WHITE:
             enter_to = die - 1
         else:
             enter_to = 24 - die
         if 0 <= enter_to < POINTS:
-            if not _opp_at(board, head_black, enter_to, player, variant):
+            if available(enter_to):
                 moves.append((-1, enter_to))
         return moves
 
@@ -112,7 +117,7 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
             continue
         to_idx = i + dir * die
         if 0 <= to_idx < POINTS:
-            if not _opp_at(board, head_black, to_idx, player, variant):
+            if available(to_idx):
                 moves.append((i, to_idx))
         else:
             if can_bear_off(board, head_black, bar, player, variant) and is_home(i, player, variant):
@@ -180,13 +185,10 @@ def _bear_off_distance(point: int, player: int, variant: str) -> int:
 
 
 def _has_higher_checker(board: List[int], head_black: int, point: int, player: int, variant: str) -> bool:
-    if variant == 'long':
-        # Higher = smaller index (closer to the off at index 0).
+    if variant == 'short' and player == WHITE:
         lo, hi = 0, point
-    elif player == WHITE:
-        lo, hi = point + 1, POINTS
     else:
-        lo, hi = 0, point
+        lo, hi = point + 1, POINTS
     for p in range(lo, hi):
         if _own_at(board, head_black, p, player, variant):
             return True

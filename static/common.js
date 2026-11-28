@@ -1812,6 +1812,7 @@ let _stripPhotoWaitTimer=null, _ckBotOpening=false, _bgBotOpening=false;
 let rematchPending=false;
 
 function showMainMenu(){
+ hideAllGameAreas();
  document.querySelectorAll('.overlay').forEach(o=>o.remove()); // clear stray modal if a nav happens while one is open
  closeFirstRollPopup();
  currentGameType=null; setHelpVisible(false);

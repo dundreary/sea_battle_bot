@@ -120,7 +120,7 @@ async function bgRefreshState(){
  showRevealBanner({ru:'Соперник выбросил '+dice,uk:'Суперник викидав '+dice,en:'Opponent rolled '+dice}[lang]);
  }
  }
- const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.dice, st.used_dice, st.legal_moves]);
+ const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves]);
  if(sig===_lastBGSig) return;
  _lastBGSig = sig;
  bgShowGame(res.state);
@@ -130,6 +130,7 @@ async function bgRefreshState(){
 }
 
 async function bgShowGame(st, keepSelection=false){
+ if(!st || !bgCode || st.code !== bgCode) return;
  bgState=st;
  showIncomingMessages(st.messages);
  if(!keepSelection){
@@ -387,7 +388,7 @@ function bgRenderBoard(st){
  const barSummary=document.createElement('div');
  barSummary.className='bg-bar-summary';
  const barLabel={ru:'Бар',uk:'Бар',en:'Bar'}[lang] || 'Bar';
- barSummary.textContent=`●  ${barLabel} ${bar[1]}     ·     ${barLabel} ${bar[0]}  ○`;
+ barSummary.textContent=st.variant==='long' ? '' : `●  ${barLabel} ${bar[1]}     ·     ${barLabel} ${bar[0]}  ○`;
  if(bgSelected!==null && moveMap[bgSelected] && moveMap[bgSelected].has(-1)){
  const bearOff=document.createElement('button');
  bearOff.className='bg-bear-off';
@@ -407,7 +408,14 @@ function bgRenderBoard(st){
  const score=document.createElement('span'); score.textContent=labels[2]+' '+count;
  row.append(label,score); return row;
  };
- cont.append(playerRow((myIndex===0?'● ':'○ ')+labels[0],off[1-myIndex]||0),wrap,playerRow((myIndex===0?'○ ':'● ')+labels[1],off[myIndex]||0));
+ const opponentRow=playerRow((myIndex===0?'● ':'○ ')+labels[0],off[1-myIndex]||0);
+ if(st.last_roller && st.last_roller!==st.my_color && st.last_roll && st.last_roll.length){
+ const roll=document.createElement('span');
+ const rollLabel={ru:'Бросок',uk:'Кидок',en:'Roll'}[lang] || 'Roll';
+ roll.textContent=rollLabel+': '+st.last_roll.slice(0,2).join(' · ');
+ opponentRow.insertBefore(roll,opponentRow.lastChild);
+ }
+ cont.append(opponentRow,wrap,playerRow((myIndex===0?'○ ':'● ')+labels[1],off[myIndex]||0));
  cont.onclick=()=>{
  if(bgSelected!==null){
  bgSelected=null;
