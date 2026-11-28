@@ -337,7 +337,7 @@ function bgRenderBoard(st){
  barCol.className='bg-bar-v';
  if(bar[0]>0||bar[1]>0){
  barCol.innerHTML=`<div class="bg-bar-label">BAR</div>`;
- for(let j=0;j<bar[0];j++){
+ for(let j=0;j<Math.min(bar[0],5);j++){
  const ch=document.createElement('div');
  ch.className='bg-checker white';
  if(myTurn && bgSelected===null && moveMap[-1]){
@@ -350,11 +350,13 @@ function bgRenderBoard(st){
  }
  barCol.appendChild(ch);
  }
- for(let j=0;j<bar[1];j++){
+ if(bar[0]>5) barCol.insertAdjacentHTML('beforeend',`<span class="bg-count">+${bar[0]-5}</span>`);
+ for(let j=0;j<Math.min(bar[1],5);j++){
  const ch=document.createElement('div');
  ch.className='bg-checker black';
  barCol.appendChild(ch);
  }
+ if(bar[1]>5) barCol.insertAdjacentHTML('beforeend',`<span class="bg-count">+${bar[1]-5}</span>`);
  }
 
  // Right half: top points 18-23, bottom points 5-0
@@ -420,7 +422,10 @@ function bgRenderDice(st){
  die.textContent=dice[i];
  diceDiv.appendChild(die);
  }
- cont.appendChild(diceDiv);
+ const movePanel=document.createElement('div');
+ movePanel.className='bg-move-panel';
+ movePanel.appendChild(diceDiv);
+ cont.appendChild(movePanel);
  // Animate a fresh toss (only when the dice actually changed) so the tumble
  // plays once on roll, not on every poll re-render.
  const sig = (dice||[]).join(',');
@@ -441,11 +446,11 @@ function bgRenderDice(st){
  passBtn.className='btn outline';
  passBtn.textContent=''+{ru:'Пропустить',uk:'Пропустити',en:'Pass'}[lang];
  passBtn.onclick=()=>bgPassTurn();
- cont.appendChild(passBtn);
+ movePanel.appendChild(passBtn);
  } else {
  moveHint.textContent={ru:'Нажми на шашку',uk:'Натисни на шашку',en:'Tap a checker to move'}[lang];
  }
- cont.appendChild(moveHint);
+ movePanel.appendChild(moveHint);
  }
 }
 

@@ -616,3 +616,24 @@ don't look "strange" — overrides the shared dieThrow animation. */
 
  @media (prefers-reduced-motion: reduce){ .board.my-turn,.strip-unlocked,.roll-wait,.pd-dot-die.rolling,.pd-dot-die.rolling .pd-faces,.roll-die3d.roll-die-spinning,.bg-checker.ai-move,.loading-overlay .spinner,.overlay,.cell.shooting,.cell.enemy-last{animation:none!important} .bg-checker.ai-move{animation:none!important} .strip-unlocked{animation:none!important} *{transition-duration:.001ms!important} }
 
+
+/* Portrait backgammon: keep all 24 points visible on the phone. */
+@media (max-width: 600px) and (orientation: portrait) {
+  #bgBoard { width: 100%; overflow: visible; }
+  .bg-board-h { width: 100%; min-width: 0; height: clamp(320px, 55dvh, 520px); padding: 4px; border-radius: 8px; }
+  .bg-half { min-width: 0; }
+  .bg-row { min-height: 0; }
+  .bg-stack { width: 100%; }
+  .bg-checker { width: 94%; height: auto; aspect-ratio: 1; margin: 0; border-width: 1px !important; }
+  .bg-point-split .bg-stack { width: 50%; }
+  .bg-bar-v { flex: 0 0 18px; min-width: 18px; margin: 0 2px; padding: 1px; }
+  .bg-bar-v .bg-checker { width: 100%; }
+  .bg-off-col { flex: 0 0 20px; min-width: 20px; margin-left: 2px; padding: 1px; }
+  .bg-count { font-size: 9px; padding: 1px; }
+  #bgActions { margin: 8px auto 0; min-height: 0; padding: 0 8px 12px; }
+  .bg-move-panel { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .bg-move-panel .bg-dice { flex-shrink: 0; gap: 5px; margin: 0; }
+  .bg-move-panel .bg-info { width: auto; flex: 1; margin: 0; text-align: left; }
+  .bg-move-panel .btn { flex-shrink: 0; }
+  .bg-die { width: 38px; height: 38px; font-size: 20px; }
+}
