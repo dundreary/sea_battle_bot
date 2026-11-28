@@ -183,11 +183,26 @@ for _ in range(60):
 check(started, "checkers roll decides first move -> playing")
 
 print("Poker Dice (solo roll + score):")
-# TEMPORARILY DISABLED - poker dice test has issues unrelated to checkers
-print("  (skipped)")
+from unittest.mock import patch
+uid_pd=4901
+pd_res=unwrap(api._handle_pd_new_solo({"difficulty":2},uid_pd,None))
+pd_code=pd_res['code']; pd_game=api.pd_games[pd_code]
+pd_game.first_roll={1:6,2:1}
+pd_open=unwrap(api._handle_pd_roll_first({},uid_pd,pd_code))
+check(pd_open.get('roll_resolved') and pd_game.turn==1, 'poker solo opening winner')
+with patch('poker_dice.random.randint',side_effect=[1,2,3,4,5]):
+    pd_roll=unwrap(api._handle_pd_roll({'keep':[]},uid_pd,pd_code))
+check(pd_roll.get('ok') and pd_game.players[1]['dice']==[1,2,3,4,5], 'poker solo deterministic roll')
+pd_score=unwrap(api._handle_pd_score({'category':'chance'},uid_pd,pd_code))
+check(pd_score.get('ok') and pd_game.players[1]['scorecard']['chance']==15, 'poker solo score')
 
 print("Poker Dice (multi opening dice roll decides first move):")
-print("  (skipped)")
+uid_pd2=4902; uid_pd3=4903
+pd_res=unwrap(api._handle_pd_new_multi({},uid_pd2,None)); pd_code=pd_res['code']
+check(unwrap(api._handle_pd_join({},uid_pd3,pd_code)).get('ok'), 'poker multiplayer join')
+pd_game=api.pd_games[pd_code]; pd_game.first_roll={1:2,2:6}
+pd_open=unwrap(api._handle_pd_roll_first({},uid_pd3,pd_code))
+check(pd_open.get('roll_resolved') and pd_game.turn==2, 'poker multiplayer opening winner')
 
 print("Backgammon (solo roll + move + bot reply):")
 uid = 5001
@@ -205,14 +220,14 @@ guard = 0
 # which is what the downstream assertions expect.
 while (roll.get("tie") or roll.get("winner") == 2) and guard < 40:
     g_bg.phase = "roll"
+    g_bg.dice = []
     g_bg.reset_first_roll()
     api._handle_bg_reroll_first({"code": code_bg}, uid, code_bg)
     out = unwrap(api._handle_bg_roll_first({"code": code_bg}, uid, code_bg))
     roll = out.get("roll", {})
     guard += 1
-out = api._handle_bg_roll({"code": code_bg}, uid, code_bg)
-resp = unwrap(out)
-check(resp.get("ok"), "backgammon roll")
+resp = {"ok": True, "state": g_bg.get_state(uid)}
+check(bool(g_bg.dice), "backgammon uses opening dice")
 moves = (resp.get("state") or {}).get("legal_moves") or []
 if moves:
     f, t = moves[0][0]
@@ -231,7 +246,7 @@ if moves:
     check(st.get("my_turn") is True, "control still with human after full turn")
     check(st.get("turn") == 1, "turn is WHITE (human) after bot reply")
 
-print("Backgammon (long narde: shared head, no hitting, same direction):")
+print("Backgammon (long narde: separate heads, no hitting, same direction):")
 uid = 5002
 res = unwrap(api._handle_bg_new_solo({"difficulty": 2, "variant": "long"}, uid, None))
 code_bg_l = res["code"]
@@ -257,7 +272,7 @@ check(resp.get("ok"), "long narde roll")
 st = (resp.get("state") or {})
 check(st.get("variant") == "long", "variant is long")
 check(st.get("board", [])[23] == 15, "white starts with 15 on the head")
-check(st.get("head_black") == 15, "black starts with 15 on the head")
+check(st.get("board", [])[11] == -15, "black starts with 15 on its own head")
 # a move from the head must be permitted
 moves = st.get("legal_moves") or []
 if moves:
@@ -402,11 +417,11 @@ check((st_c2["my_color"], st_c2["my_roll"], st_c2["opp_roll"], st_c2["turn"], st
       == (st_c["my_color"], st_c["my_roll"], st_c["opp_roll"], st_c["turn"], st_c["phase"]),
       "checkers re-fetch: state contract stable (identity fields unchanged)")
 
-print("  Poker Dice solo opening roll (random):")
-print("  (skipped - poker dice tests disabled)")
-
-print("  Poker Dice solo opening roll (bot wins -> takes first turn):")
-print("  (skipped - poker dice tests disabled)")
+print("  Poker Dice solo opening roll:")
+pd_res=unwrap(api._handle_pd_new_solo({'difficulty':2},4904,None)); pd_code=pd_res['code']; pd_game=api.pd_games[pd_code]
+pd_game.first_roll={1:1,2:6}
+pd_open=unwrap(api._handle_pd_roll_first({},4904,pd_code))
+check(pd_open.get('roll_resolved') and pd_open.get('needs_bot_turn') and pd_game.turn==2, 'poker bot wins opening roll')
 
 print("  Backgammon solo opening roll:")
 uid_b = 5003
@@ -1066,7 +1081,7 @@ check("handleAuthFailed" in _common_src and "WebApp.close" in _common_src,
 # old assertion (which assumed the per-call-site layout) is obsolete. Assert the
 # centralized shape instead.
 _api_slice = _common_src[_common_src.find("async function api("):_common_src.find("async function fetchBotInfo")]
-check("res.error === 'auth_failed'" in _api_slice and "_sbAuthFired" in _api_slice,
+check("res.error === 'auth_failed'" in _api_slice and "reportAuthFailure()" in _api_slice and "_sbAuthFired" in _common_src,
       "source: auth_failed centralised in api() with a once-per-session latch")
 check(_common_src.count("handleAuthFailed();") == 1,
       "source: handleAuthFailed() called exactly once (inside api()); 8 old call-site checks removed")
@@ -1090,8 +1105,9 @@ for _path, _src in [("common.js", _common_src), ("checkers.js", _ck),
                     ("backgammon.js", _bg), ("poker_dice.js", _pd)]:
     check("Telegram.WebApp.openTelegramLink(" not in _src,
           "source: no bare Telegram.WebApp.openTelegramLink( in %s" % _path)
-    check("window.Telegram?.WebApp?.openTelegramLink?.(" in _src,
-          "source: guarded ?. call form present in %s" % _path)
+    check("window.Telegram?.WebApp?.openTelegramLink?.(" in _common_src and
+          (_path == "common.js" or "shareGameLink(" in _src),
+          "source: guarded shared invitation path present in %s" % _path)
 
 # (2) BackButton single registration: a one-line idempotence guard so a second
 # initTG() call cannot stack onClick handlers.

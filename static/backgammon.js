@@ -21,7 +21,7 @@ function showBackgammon(){
  var savedBg = localStorage.getItem('bg_game');
  var resumeHtml = '';
  if(savedBg){
- resumeHtml = `<div class="active-game-row" onclick="resumeBg('${savedBg}')">
+ resumeHtml = `<div class="active-game-row" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="resumeBg('${savedBg}')">
  <div class="info"><span class="label"> </span><span class="code">${savedBg}</span></div>
  <span class="badge playing"> ${t('continue')}</span>
  </div>`;
@@ -32,13 +32,13 @@ function showBackgammon(){
  <button class="bg-variant-btn ${bgVariant==='short'?'active':''}" onclick="bgSetVariant('short')">${t('bgVariantShort')}</button>
  <button class="bg-variant-btn ${bgVariant==='long'?'active':''}" onclick="bgSetVariant('long')">${t('bgVariantLong')}</button>
  </div>
- <div class="game-card" aria-label="${t('vsBot')}" onclick="bgStartSolo()" style="margin-bottom:8px">
- <img src="/static/mode-bot.svg" class="card-icon">
+ <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsBot')}" onclick="bgStartSolo()" style="margin-bottom:8px">
+ <img src="/static/mode-bot.svg" class="card-icon" alt="">
  <div class="card-name">${t('vsBot')}</div>
  </div>
  ${!savedBg ? `
- <div class="game-card" aria-label="${t('vsFriend')}" onclick="bgNewMulti()" style="margin-bottom:8px">
- <img src="/static/mode-friend.svg" class="card-icon">
+ <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsFriend')}" onclick="bgNewMulti()" style="margin-bottom:8px">
+ <img src="/static/mode-friend.svg" class="card-icon" alt="">
  <div class="card-name">${t('vsFriend')}</div>
  </div>
  ` : ''}
@@ -101,6 +101,7 @@ async function bgRefreshState(){
  try{
  const res=await api('/api/bg_state',{uid:getUid(),code:bgCode});
  notePollResult('backgammon', res!==null);
+ if(res===null || (res && !res.ok && res.error!=='not_found')) return;
  if(!res||!res.ok){
  localStorage.removeItem('bg_game');
  bgCode=null;
@@ -188,7 +189,7 @@ async function bgShowGame(st, keepSelection=false){
  const icon=won?'':'';
  const title=won?t('bgWin'):t('bgLose');
  const desc=t('backgammon');
- showResult(icon,title,desc,false,'bgStartSolo()',t('bgPlayAgain'));
+ showResult(icon,title,desc,false,'bgStartSolo()',t('bgPlayAgain'),won?'win':'lose');
  const el=$('bgActions');
  el.className='btn-col';
  el.innerHTML=`
@@ -280,7 +281,7 @@ function bgRenderBoard(st){
  const inner=document.createElement('div');
  inner.className='bg-point-inner';
  const whiteCount = board[idx] > 0 ? board[idx] : 0;
- const blackCount = (st.variant === 'long'&& idx === 23)
+ const blackCount = (st.variant === 'long'&& st.board_version !== 2 && idx === 23)
  ? (st.head_black || 0)
  : (board[idx] < 0 ? -board[idx] : 0);
  const twoColors = whiteCount>0 && blackCount>0;
@@ -305,7 +306,7 @@ function bgRenderBoard(st){
  sel.setAttribute('role','button');
  sel.tabIndex=0;
  sel.setAttribute('aria-label', t('bgPointSelect', idx+1));
- sel.onkeydown=(e)=>{if(e.key==='Enter'||e.key===''){e.preventDefault();bgSelectSource(idx);}};
+ sel.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bgSelectSource(idx);}};
  pt.appendChild(sel);
  }
  // Tap a destination point to move there.
@@ -318,7 +319,7 @@ function bgRenderBoard(st){
  hitArea.setAttribute('role','button');
  hitArea.tabIndex=0;
  hitArea.setAttribute('aria-label', t('bgPointMove', idx+1));
- hitArea.onkeydown=(e)=>{if(e.key==='Enter'||e.key===''){e.preventDefault();bgDoMove(bgSelected,idx);}};
+ hitArea.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bgDoMove(bgSelected,idx);}};
  pt.appendChild(hitArea);
  }
  row.appendChild(pt);
@@ -335,30 +336,7 @@ function bgRenderBoard(st){
 
  // Center bar
  const barCol=document.createElement('div');
- barCol.className='bg-bar-v'+(bar[0]||bar[1]?' has-checkers':'');
- if(bar[0]>0||bar[1]>0){
- barCol.innerHTML=`<div class="bg-bar-label">BAR</div>`;
- for(let j=0;j<Math.min(bar[0],5);j++){
- const ch=document.createElement('div');
- ch.className='bg-checker white';
- if(myTurn && bgSelected===null && moveMap[-1]){
- ch.style.cursor='pointer';
- ch.onclick=()=>bgSelectSource(-1);
- ch.setAttribute('role','button');
- ch.tabIndex=0;
- ch.setAttribute('aria-label', t('bgBarSelect'));
- ch.onkeydown=(e)=>{if(e.key==='Enter'||e.key===''){e.preventDefault();bgSelectSource(-1);}};
- }
- barCol.appendChild(ch);
- }
- if(bar[0]>5) barCol.insertAdjacentHTML('beforeend',`<span class="bg-count">+${bar[0]-5}</span>`);
- for(let j=0;j<Math.min(bar[1],5);j++){
- const ch=document.createElement('div');
- ch.className='bg-checker black';
- barCol.appendChild(ch);
- }
- if(bar[1]>5) barCol.insertAdjacentHTML('beforeend',`<span class="bg-count">+${bar[1]-5}</span>`);
- }
+ barCol.className='bg-bar-v';
 
  // Right half: top points 18-23, bottom points 5-0
  const rightHalf=document.createElement('div');
@@ -379,21 +357,34 @@ function bgRenderBoard(st){
  offCol.setAttribute('role','button');
  offCol.tabIndex=0;
  offCol.setAttribute('aria-label', t('bgBearOff'));
- offCol.onkeydown=(e)=>{if(e.key==='Enter'||e.key===''){e.preventDefault();bgDoMove(bgSelected,-1);}};
+ offCol.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bgDoMove(bgSelected,-1);}};
  }
 
  wrap.appendChild(leftHalf);
  wrap.appendChild(barCol);
  wrap.appendChild(rightHalf);
  const barSummary=document.createElement('div');
- barSummary.className='bg-bar-summary';
+ barSummary.className='bg-bar-summary'+(bar[0]||bar[1]?' has-checkers':'');
  const barLabel={ru:'Бар',uk:'Бар',en:'Bar'}[lang] || 'Bar';
- barSummary.textContent=st.variant==='long' ? '' : `●  ${barLabel} ${bar[1]}     ·     ${barLabel} ${bar[0]}  ○`;
+ if(st.variant!=='long'){
+ for(const [index,color] of [[1,'black'],[0,'white']]){
+ const item=document.createElement(bar[index]>0 && myTurn && st.my_color===(index===0?1:-1) && moveMap[-1] ? 'button':'span');
+ item.className='bg-bar-item'+(bgSelected===-1 && st.my_color===(index===0?1:-1)?' selected':'');
+ const chip=document.createElement('span'); chip.className='bg-bar-chip '+color;
+ const count=document.createElement('span'); count.textContent=barLabel+' '+bar[index];
+ item.append(chip,count);
+ if(item.tagName==='BUTTON'){
+ item.type='button'; item.setAttribute('aria-label',t('bgBarSelect')+' ('+bar[index]+')');
+ item.onclick=(e)=>{e.stopPropagation();bgSelectSource(-1);};
+ }
+ barSummary.append(item);
+ }
+ }
  if(bgSelected!==null && moveMap[bgSelected] && moveMap[bgSelected].has(-1)){
  const bearOff=document.createElement('button');
  bearOff.className='bg-bear-off';
  bearOff.textContent=t('bgBearOff');
- bearOff.onclick=()=>bgDoMove(bgSelected,-1);
+ bearOff.onclick=(e)=>{e.stopPropagation();bgDoMove(bgSelected,-1);};
  barSummary.replaceChildren(bearOff);
  }
  wrap.appendChild(barSummary);
@@ -604,6 +595,8 @@ async function bgSurrender(){
 
 function resumeBg(code){
  currentGameType=null; setHelpVisible(false); setStripLockVisible(false);
+ currentScreen='backgammon';
+ try{window.Telegram?.WebApp?.BackButton?.show();}catch(e){}
  bgCode=code;
  _lastBGSig=null;
  localStorage.setItem('bg_game',code);

@@ -12,6 +12,7 @@ from bot import start, web_app_data
 from api import handle_api
 from persist import load as load_state
 import sec_headers
+import keepalive
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -216,6 +217,10 @@ def main():
     # HTTP server in background (can run any thread)
     t = threading.Thread(target=run_http, daemon=True)
     t.start()
+
+    # Render Free spins down after 15 min without inbound traffic. Pinging
+    # our own /health keeps the instance (and this polling loop) alive.
+    keepalive.start()
 
     # Bot MUST be on main thread (asyncio limitation)
     try:

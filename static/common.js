@@ -30,10 +30,10 @@ const LANG = {
  rollRerolling: 'Переброс…',
  again: 'Ещё раз? Нажми «ОК» когда устроит',
  yourTurn: 'ТВОЙ ХОД!',
- oppTurn: 'ХОД СОПЕРНИКА...',
+ oppTurn: 'ХОД СОПЕРНИКА…',
  message: 'Сообщение',
  messagePrompt: 'Сообщение сопернику (до 280 символов):',
- messageSent: 'Сообщение отправлено OK',
+ messageSent: 'Сообщение отправлено',
  messageError: 'Не удалось отправить сообщение',
  surrender: 'Сдаться',
  quit: 'Выйти',
@@ -47,7 +47,7 @@ const LANG = {
  win: 'ПОБЕДА!',
  winDesc: 'Ты потопил все корабли соперника!',
  lose: 'ПОРАЖЕНИЕ',
- loseDesc: 'Все твои корабли потоплены...',
+ loseDesc: 'Все твои корабли потоплены…',
  draw: 'НИЧЬЯ',
  playAgain: 'Играть ещё',
  close: 'Закрыть',
@@ -55,10 +55,10 @@ const LANG = {
  joinBtn: 'Ввести код',
  joinPlaceholder: 'Введи код игры',
  joinError: '! Игра не найдена или уже полная',
- waitOpp: 'Ожидаем соперника...',
+ waitOpp: 'Ожидаем соперника…',
  codeShare: 'Код: <b>{}</b> — отправь другу',
- error: '! Ошибка соединения',
- errorShot: '! Сюда уже стреляли',
+ error: 'Не удалось подключиться. Попробуйте ещё раз.',
+ errorShot: 'Вы уже стреляли сюда. Выберите другую клетку.',
  gameOver: 'Игра закончилась.',
  gameInfo: '{code} {mode}',
  seaBattle: 'Морской бой',
@@ -85,7 +85,7 @@ const LANG = {
  stripUploadDesc: 'Выбери способ загрузки фото:',
  stripTakePhoto: 'Сделать фото',
  stripChoosePhoto: 'Из галереи',
- stripPhotoSent: 'Фото отправлено победителю OK',
+ stripPhotoSent: 'Фото отправлено победителю',
  stripUseStandard: 'Стандартное фото',
  stripSkip: 'Пропустить',
  stripStakeBtn: 'Загрузить фото',
@@ -93,19 +93,19 @@ const LANG = {
  stripPlayAgain: 'Отыграться',
  rematchWin: 'Ещё партию',
  rematchLose: 'Отыграться',
- rematchWait: 'Ожидание соперника для реванша...',
+ rematchWait: 'Ожидание соперника для реванша…',
  checkers: 'Шашки',
  ckHint: 'Подсказка',
  ckNoMoves: 'Нет ходов',
  backgammon: 'Нарды',
  bgSolo: 'Соло',
  bgRoll: 'Бросить',
- bgWaiting: 'Ожидаем соперника...',
+ bgWaiting: 'Ожидаем соперника…',
  bgWin: 'Ты победил!',
  bgLose: 'Ты проиграл',
  bgPlayAgain: 'Играть ещё',
  bgYourTurn: 'ТВОЙ ХОД!',
- bgOppTurn: 'ХОД СОПЕРНИКА...',
+ bgOppTurn: 'ХОД СОПЕРНИКА…',
  stMedium: 'Средне',
  stExpert: 'Эксперт',
  selectDifficulty: 'Выбери сложность',
@@ -113,7 +113,7 @@ const LANG = {
  pdSolo: 'Соло',
  pdRoll: 'Бросить',
  pdScore: 'Закончить',
- pdWaiting: 'Ожидаем соперника...',
+ pdWaiting: 'Ожидаем соперника…',
  pdYourHand: 'Твоя рука',
  pdOppHand: 'Рука соперника',
  pdWin: 'Ты победил!',
@@ -211,10 +211,10 @@ const LANG = {
  rollRerolling: 'Перекинь…',
  again: 'Ще раз? Натисни «ОК» коли влаштує',
  yourTurn: 'ТВІЙ ХІД!',
- oppTurn: 'ХІД СУПЕРНИКА...',
+ oppTurn: 'ХІД СУПЕРНИКА…',
  message: 'Повідомлення',
  messagePrompt: 'Повідомлення супернику (до 280 символів):',
- messageSent: 'Повідомлення надіслано OK',
+ messageSent: 'Повідомлення надіслано',
  messageError: 'Не вдалося надіслати повідомлення',
  surrender: 'Здатися',
  quit: 'Вийти',
@@ -228,7 +228,7 @@ const LANG = {
  win: 'ПЕРЕМОГА!',
  winDesc: 'Ти потопив усі кораблі суперника!',
  lose: 'ПОРАЗКА',
- loseDesc: 'Усі твої кораблі потоплені...',
+ loseDesc: 'Усі твої кораблі потоплені…',
  draw: 'НІЧИЯ',
  playAgain: 'Грати ще',
  close: 'Закрити',
@@ -236,10 +236,10 @@ const LANG = {
  joinBtn: 'Ввести код',
  joinPlaceholder: 'Введи код гри',
  joinError: '! Гру не знайдено або вже повна',
- waitOpp: 'Чекаємо суперника...',
+ waitOpp: 'Чекаємо суперника…',
  codeShare: 'Код: <b>{}</b> — відправ другу',
- error: '! Помилка з\'єднання',
- errorShot: '! Сюди вже стріляли',
+ error: 'Не вдалося підключитися. Спробуйте ще раз.',
+ errorShot: 'Ви вже стріляли сюди. Оберіть іншу клітинку.',
  gameOver: 'Гра закінчилась.',
  gameInfo: '{code} {mode}',
  seaBattle: 'Морський бій',
@@ -266,7 +266,7 @@ const LANG = {
  stripUploadDesc: 'Обери спосіб завантаження фото:',
  stripTakePhoto: 'Зробити фото',
  stripChoosePhoto: 'З галереї',
- stripPhotoSent: 'Фото надіслано переможцю OK',
+ stripPhotoSent: 'Фото надіслано переможцю',
  stripUseStandard: 'Стандартне фото',
  stripSkip: 'Пропустити',
  stripStakeBtn: 'Завантажити фото',
@@ -274,19 +274,19 @@ const LANG = {
  stripPlayAgain: 'Відігратись',
  rematchWin: 'Ще партію',
  rematchLose: 'Відігратись',
- rematchWait: 'Очікування суперника для реваншу...',
+ rematchWait: 'Очікування суперника для реваншу…',
  checkers: 'Шашки',
  ckHint: 'Підказка',
  ckNoMoves: 'Немає ходів',
  backgammon: 'Нарди',
  bgSolo: 'Соло',
  bgRoll: 'Кинути',
- bgWaiting: 'Чекаємо суперника...',
+ bgWaiting: 'Чекаємо суперника…',
  bgWin: 'Ти переміг!',
  bgLose: 'Ти програв',
  bgPlayAgain: 'Грати ще',
  bgYourTurn: 'ТВІЙ ХІД!',
- bgOppTurn: 'ХІД СУПЕРНИКА...',
+ bgOppTurn: 'ХІД СУПЕРНИКА…',
  stMedium: 'Середньо',
  stExpert: 'Експерт',
  selectDifficulty: 'Обери складність',
@@ -294,7 +294,7 @@ const LANG = {
  pdSolo: 'Соло',
  pdRoll: 'Кинути',
  pdScore: 'Закінчити',
- pdWaiting: 'Чекаємо суперника...',
+ pdWaiting: 'Чекаємо суперника…',
  pdYourHand: 'Твоя рука',
  pdOppHand: 'Рука суперника',
  pdWin: 'Ти переміг!',
@@ -392,10 +392,10 @@ const LANG = {
  rollRerolling: 'Rerolling…',
  again: 'Again? Press «OK» when ready',
  yourTurn: 'YOUR TURN!',
- oppTurn: 'OPPONENT\'S TURN...',
+ oppTurn: 'OPPONENT\'S TURN…',
  message: 'Message',
  messagePrompt: 'Message to your opponent (up to 280 characters):',
- messageSent: 'Message sent OK',
+ messageSent: 'Message sent',
  messageError: 'Could not send message',
  surrender: 'Surrender',
  quit: 'Quit',
@@ -409,7 +409,7 @@ const LANG = {
  win: 'VICTORY!',
  winDesc: 'You sank all enemy ships!',
  lose: 'DEFEAT',
- loseDesc: 'All your ships are sunk...',
+ loseDesc: 'All your ships are sunk…',
  draw: 'DRAW',
  playAgain: 'Play again',
  close: 'Close',
@@ -417,10 +417,10 @@ const LANG = {
  joinBtn: 'Enter Code',
  joinPlaceholder: 'Enter game code',
  joinError: '! Game not found or full',
- waitOpp: 'Waiting for opponent...',
+ waitOpp: 'Waiting for opponent…',
  codeShare: 'Code: <b>{}</b> — send to your friend',
- error: '! Connection error',
- errorShot: '! Already targeted',
+ error: 'Could not connect. Please try again.',
+ errorShot: 'Already targeted. Choose another cell.',
  gameOver: 'Game over.',
  gameInfo: '{code} {mode}',
  seaBattle: 'Sea Battle',
@@ -447,7 +447,7 @@ const LANG = {
  stripUploadDesc: 'Choose how to upload a photo:',
  stripTakePhoto: 'Take Photo',
  stripChoosePhoto: 'From Gallery',
- stripPhotoSent: 'Photo sent to winner OK',
+ stripPhotoSent: 'Photo sent to winner',
  stripUseStandard: 'Standard Photo',
  stripSkip: 'Skip',
  stripStakeBtn: 'Upload photo',
@@ -455,19 +455,19 @@ const LANG = {
  stripPlayAgain: 'Redeem',
  rematchWin: 'Another game',
  rematchLose: 'Replay',
- rematchWait: 'Waiting for opponent to rematch...',
+ rematchWait: 'Waiting for opponent to rematch…',
  checkers: 'Checkers',
  ckHint: 'Hint',
  ckNoMoves: 'No moves',
  backgammon: 'Backgammon',
  bgSolo: 'Solo',
  bgRoll: 'Roll',
- bgWaiting: 'Waiting for opponent...',
+ bgWaiting: 'Waiting for opponent…',
  bgWin: 'You Win!',
  bgLose: 'You Lose',
  bgPlayAgain: 'Play again',
  bgYourTurn: 'YOUR TURN!',
- bgOppTurn: 'OPPONENT\'S TURN...',
+ bgOppTurn: 'OPPONENT\'S TURN…',
  stMedium: 'Medium',
  stExpert: 'Expert',
  selectDifficulty: 'Choose difficulty',
@@ -475,7 +475,7 @@ const LANG = {
  pdSolo: 'Solo',
  pdRoll: 'Roll',
  pdScore: 'Score',
- pdWaiting: 'Waiting for opponent...',
+ pdWaiting: 'Waiting for opponent…',
  pdYourHand: 'Your Hand',
  pdOppHand: 'Opponent\'s Hand',
  pdWin: 'You Win!',
@@ -564,6 +564,16 @@ function hideAllGameAreas(){
 }
 
 let _snd=localStorage.getItem('sb_snd')!=='0',_vibe=localStorage.getItem('sb_vibe')!=='0';
+const preferenceKeys=['sb_theme','sb_lang','sb_snd','sb_vibe','sb_name'];
+const initialPreferences=Object.fromEntries(preferenceKeys.map(k=>[k,localStorage.getItem(k)]));
+let initializingPreferences=true;
+const changedPreferences=new Set();
+function savePreference(key,value){
+ localStorage.setItem(key,value);
+ if(initializingPreferences)return;
+ changedPreferences.add(key);
+ try{window.Telegram?.WebApp?.CloudStorage?.setItem(key,value,()=>{});}catch(e){}
+}
 let _actx=null;
 function actx(){if(!_actx)_actx=new(window.AudioContext||window.webkitAudioContext)();return _actx}
 function tone(f,d,t='sine',v=0.15){if(!_snd)return;try{const c=actx(),o=c.createOscillator(),g=c.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,c.currentTime);g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+d);o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+d)}catch(e){}}
@@ -613,8 +623,8 @@ function hideAiThinking(){
  if(_aiThinkEl){ _aiThinkEl.remove(); _aiThinkEl = null; }
 }
 
-function toggleSnd(){_snd=!_snd;localStorage.setItem('sb_snd',_snd?'1':'0');updateSettingsUI()}
-function toggleVibe(){_vibe=!_vibe;localStorage.setItem('sb_vibe',_vibe?'1':'0');updateSettingsUI()}
+function toggleSnd(){_snd=!_snd;savePreference('sb_snd',_snd?'1':'0');updateSettingsUI()}
+function toggleVibe(){_vibe=!_vibe;savePreference('sb_vibe',_vibe?'1':'0');updateSettingsUI()}
 function updateSettingsUI(){
  const sndBtn=document.getElementById('sndBtn');
  const vibeBtn=document.getElementById('vibeBtn');
@@ -641,7 +651,14 @@ function setTheme(themeName){
  if(!validThemes.includes(themeName)) return;
 
  document.documentElement.className = 'palette-'+ themeName;
- localStorage.setItem('sb_theme', themeName);
+ if(!initializingPreferences){
+  for(const key of ['--bg-dark','--text-secondary','--text-hint','--accent-primary']) document.documentElement.style.removeProperty(key);
+  savePreference('sb_theme', themeName);
+  try{
+   const bg=getComputedStyle(document.documentElement).getPropertyValue('--bg-dark').trim();
+   if(/^#[0-9a-f]{6}$/i.test(bg)){window.Telegram?.WebApp?.setHeaderColor?.(bg);window.Telegram?.WebApp?.setBackgroundColor?.(bg);}
+  }catch(e){}
+ }
 
  const btns = document.querySelectorAll('.theme-btn');
  btns.forEach(btn => {
@@ -656,6 +673,9 @@ function initTheme(){
 }
 
 function showSettings(){
+ const oldSettings=$('settingsOverlay');
+ const oldFocus=oldSettings ? Array.from(oldSettings.querySelectorAll('button,input')).indexOf(document.activeElement) : -1;
+ const returnFocus=oldSettings?oldSettings._returnFocus:document.activeElement;
  document.querySelectorAll('.overlay').forEach(o=>o.remove()); // clear stray modal if a nav happens while one is open
  setStripLockVisible(false);
  currentGameType=null; setHelpVisible(false);
@@ -664,9 +684,11 @@ function showSettings(){
  const existing=$('settingsOverlay');
  if(existing){existing.remove()}
  const o=document.createElement('div');o.className='overlay';o.id='settingsOverlay';
+ o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label',t('settings'));
+ o._returnFocus=returnFocus;
  const curTheme = document.documentElement.className.indexOf('classic')>=0 ? 'classic' : document.documentElement.className.indexOf('forest')>=0 ? 'forest': 'ocean';
  const chk = on => on ? 'OK': '';
- const AR = `role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===''){event.preventDefault();this.click()}"`;
+ const AR = `role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"`;
  o.innerHTML=`
  <div class="modal settings-compact">
  <h2> ${t('settings')}</h2>
@@ -697,15 +719,27 @@ function showSettings(){
  <button class="sett-chip ${lang==='en'?'on':''}" ${AR} onclick="setLang('en');showSettings()">EN</button>
  </div>
  <div class="sett-name-row">
- <span class="sett-sec" style="padding:0"> ${t('playerName')||'Ваше имя'}</span>
+ <label for="nameInput" class="sett-sec" style="padding:0"> ${t('playerName')||'Ваше имя'}</label>
  <input id="nameInput" class="sett-input" maxlength="24" value="${getPlayerName().replace(/"/g,'&quot;')}" oninput="savePlayerName(this.value)" placeholder="${t('playerNamePlaceholder')||'Введите имя'}" />
  </div>
- <button class="btn outline settings-close" onclick="this.closest('.overlay').remove()">${t('close')}</button>
+ <button class="btn outline settings-close">${t('close')}</button>
  </div>`;
  document.body.appendChild(o);
+ const controls=Array.from(o.querySelectorAll('button,input'));
+ const close=()=>{o.remove();if(returnFocus && returnFocus.isConnected) returnFocus.focus();};
+ o.querySelector('.settings-close').onclick=close;
+ o.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();close();return;}
+  if(e.key==='Tab' && controls.length){
+   if(e.shiftKey && document.activeElement===controls[0]){e.preventDefault();controls[controls.length-1].focus();}
+   else if(!e.shiftKey && document.activeElement===controls[controls.length-1]){e.preventDefault();controls[0].focus();}
+  }
+ });
+ (controls[oldFocus>=0?oldFocus:0]||o).focus();
 }
 
 function detectLang(){
+ try{var saved=localStorage.getItem('sb_lang');if(['ru','uk','en'].includes(saved))return saved}catch(e){}
  try{
  const tg = window.Telegram.WebApp.initDataUnsafe?.user?.language_code || 'ru';
  if(tg.startsWith('uk'))return 'uk';
@@ -728,7 +762,7 @@ function t(key, ...args){
 
 function setLang(l){
  lang = l;
- try{localStorage.setItem('sb_lang', l)}catch(e){}
+ try{if(!initializingPreferences)savePreference('sb_lang', l)}catch(e){}
  document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === l));
  applyLang();
  if(state) updateUI();
@@ -744,8 +778,22 @@ function applyLang(){
 function initTG(){
  try{
  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
- if(!tg) return;
+ if(!tg){
+  if(document.documentElement.dataset.telegramSdkError==='1' || /tgWebAppData=/.test(location.hash+location.search)) setStatus({ru:'Не удалось загрузить Telegram. Откройте игру заново.',uk:'Не вдалося завантажити Telegram. Відкрийте гру заново.',en:'Could not load Telegram. Reopen the game.'}[lang], 'battle');
+  return;
+ }
  tg.ready(); tg.expand();
+ const applyTelegramTheme=()=>{
+  // A manually selected theme always takes precedence over Telegram colours.
+  if(localStorage.getItem('sb_theme')) return;
+  const params=tg.themeParams||{}, root=document.documentElement;
+  for(const [property,key] of [['--bg-dark','bg_color'],['--text-secondary','text_color'],['--text-hint','hint_color'],['--accent-primary','button_color']]){
+   if(/^#[0-9a-f]{6}$/i.test(params[key]||'')) root.style.setProperty(property,params[key]);
+  }
+  try{if(params.bg_color){tg.setHeaderColor?.(params.bg_color);tg.setBackgroundColor?.(params.bg_color);}}catch(e){}
+ };
+ applyTelegramTheme();
+ try{tg.onEvent?.('themeChanged',applyTelegramTheme);}catch(e){}
  if(tg._sbBackRegistered) return; tg._sbBackRegistered=true;
  if(typeof tg.BackButton !== 'undefined'&& tg.BackButton){
  try{ tg.BackButton.onClick(()=>{ if(typeof window.__sbBack === 'function') window.__sbBack(); }); }catch(e){}
@@ -767,7 +815,8 @@ function setStatus(text,cls=''){const s=$('status');s.innerHTML=text;s.className
 
 let gameMessageQueue=[];
 function showIncomingMessages(messages){
- if(Array.isArray(messages)&&messages.length) gameMessageQueue.push(...messages);
+ if(Array.isArray(messages)&&messages.length) gameMessageQueue.push(...messages.slice(-50));
+ if(gameMessageQueue.length>50) gameMessageQueue=gameMessageQueue.slice(-50);
  if(document.querySelector('.game-message-overlay')||!gameMessageQueue.length)return;
  const text=gameMessageQueue.shift();
  const o=document.createElement('div');
@@ -786,6 +835,7 @@ function confirmDialog(title, message, onYes, yesLabel, noLabel){
  yesLabel = yesLabel || t('ok');
  noLabel = noLabel || t('cancel');
  const o=document.createElement('div'); o.className='overlay';
+ o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',title);
  o.innerHTML=`<div class="modal"><h2>${title}</h2><p>${message}</p>
  <button class="btn success" style="width:100%;margin:6px 0" id="cdYes">${yesLabel}</button>
  <button class="btn outline" style="width:100%;margin:6px 0" id="cdNo">${noLabel}</button></div>`;
@@ -815,20 +865,22 @@ function confirmDialog(title, message, onYes, yesLabel, noLabel){
 function handleAuthFailed(){
  confirmDialog(
   {ru:'Сессия истекла',uk:'Сесія закінчила',en:'Session expired'}[lang]||'Session expired',
-  {ru:'Ваша сессия истекла. Перезайдите в Mini App, чтобы продолжить.',uk:'Ваша сесія закінчила. Відкрийте Mini App заново, щоб продовжити.',en:'Your session has expired. Please reopen the Mini App to continue.'}[lang]||'Your session has expired. Please reopen the Mini App to continue.',
+  {ru:'Откройте игру заново через бота в Telegram. Сохранённую партию можно открыть в списке активных игр.',uk:'Відкрийте гру заново через бота в Telegram. Збережену партію можна відкрити у списку активних ігор.',en:'Reopen the game through the bot in Telegram. Your saved game is in the active games list.'}[lang]||'Reopen the game through the bot in Telegram.',
   function(){ try{ if(window.Telegram && window.Telegram.WebApp){ window.Telegram.WebApp.close(); } }catch(e){} },
-  {ru:'Перезайти',uk:'Відкрити заново',en:'Reopen'}[lang]||'Reopen',
+  {ru:'Вернуться в Telegram',uk:'Повернутися до Telegram',en:'Return to Telegram'}[lang]||'Return to Telegram',
   {ru:'Выйти',uk:'Вийти',en:'Quit'}[lang]||'Quit');
 }
 
-function promptDialog(title, placeholder, onDone){
+function promptDialog(title, placeholder, onDone, maxLength=64){
  const o=document.createElement('div'); o.className='overlay';
+ o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',title);
  o.innerHTML=`<div class="modal"><h2>${title}</h2>
- <input id="pdInput" class="sett-input" maxlength="64" placeholder="${placeholder}">
+ <input id="pdInput" class="sett-input" maxlength="${maxLength}" placeholder="${placeholder}">
  <button class="btn success" style="width:100%;margin:6px 0" id="pdOk">OK</button>
  <button class="btn outline" style="width:100%;margin:6px 0" id="pdNo">${t('cancel')}</button></div>`;
  document.body.appendChild(o);
  const inp=o.querySelector('#pdInput');
+ inp.setAttribute('aria-label',title);
  const okBtn=o.querySelector('#pdOk');
  const noBtn=o.querySelector('#pdNo');
  inp.focus();
@@ -852,7 +904,7 @@ function promptDialog(title, placeholder, onDone){
 let _retryFn=null;
 function showRetry(msg, fn){
  _retryFn=fn;
- setStatus(`${msg} <span id="retryBtn" style="display:inline-block;margin-left:8px;padding:4px 10px;border:1px solid var(--accent-primary);border-radius:6px;cursor:pointer"></span>`,'battle');
+ setStatus(`${msg} <button type="button" id="retryBtn">${{ru:'Повторить',uk:'Повторити',en:'Retry'}[lang]||'Retry'}</button>`,'battle');
  const b=document.getElementById('retryBtn'); if(b) b.onclick=()=>{ if(_retryFn) _retryFn(); };
 }
 
@@ -861,12 +913,43 @@ function showRetry(msg, fn){
 function minimizeTitle(){ return {ru:'Игра сохранится',uk:'Гру збережено',en:'Game will be saved'}[lang]||'Game will be saved'; }
 
 let _sbAuthFired=false; let _sbRateLimitedAt=0;
+function reportAuthFailure(){if(!_sbAuthFired){_sbAuthFired=true;handleAuthFailed();}}
+let _session=null, _sessionPromise=null;
+async function ensureSession(initData){
+ if(_session && _session.exp*1000>Date.now()+60000) return _session;
+ if(_sessionPromise) return _sessionPromise;
+ _sessionPromise=(async()=>{
+  const payload=_session?{session_token:_session.token}:{init_data:initData};
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),8000);
+  let r;
+  try{r=await fetch(API+'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});}
+  finally{clearTimeout(timeout);}
+  const result=await r.json();
+  if(!result.ok){
+   if(result.error==='session_expired'||result.error==='auth_failed')reportAuthFailure();
+   return {error:result.error||'auth_failed'};
+  }
+  const next=result.session;
+  if(next && next.exp*1000>Date.now() && (!_session || (next.deadline===_session.deadline && next.exp>=_session.exp))) _session=next;
+  if(_session && _session.exp*1000>Date.now()) return _session;
+  reportAuthFailure();
+  return {error:'session_expired'};
+ })();
+ try{return await _sessionPromise;}finally{_sessionPromise=null;}
+}
 
 async function api(method,data,_isRetry){
  try{
  data = data || {};
  data.lang = lang;
  try{ data.init_data = window.Telegram.WebApp.initData || ''; }catch(e){ data.init_data = ''; }
+ if(data.init_data && method!=='/api/bot_info' && method!=='/api/resolve_code'){
+  const session=await ensureSession(data.init_data);
+  if(!session || session.error)return {error:session?.error||'session_expired'};
+  data.session_token=session.token;
+  delete data.init_data;
+ }
  const ctrl = new AbortController();
  const to = setTimeout(()=>ctrl.abort(), 8000);
  let r;
@@ -874,10 +957,7 @@ async function api(method,data,_isRetry){
  r = await fetch(API+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:ctrl.signal});
  } finally { clearTimeout(to); }
  const res = await r.json();
- if(res && res.error === 'auth_failed' && !_sbAuthFired){
-  _sbAuthFired = true;
-  handleAuthFailed();
- }
+ if(res && (res.error === 'auth_failed'||res.error === 'session_expired')) reportAuthFailure();
  if(res && res.error === 'rate_limited' && (Date.now() - _sbRateLimitedAt > 10000)){
   _sbRateLimitedAt = Date.now();
   setStatus({ru:'Слишком часто, подождите',uk:'Надто часто, зачекайте',en:'Too many requests, please wait'}[lang]||'Too many requests, please wait', '');
@@ -938,7 +1018,7 @@ function renderBoard(boardEl,grid,isOpponent,gameOver, shipsData, isStrip){
  let sw=STATE_LABEL.empty;
  if(v===EMPTY||v===SHIP||v===MINE){cell.classList.add('empty');if(v===SHIP){cell.classList.add(isStrip?'strip-ship':'ship');sw=STATE_LABEL.ship;if(isOpponent&&gameOver)cell.classList.add('enemy-reveal')}else if(v===MINE){cell.classList.add('mine');sw=STATE_LABEL.mine;if(isOpponent&&gameOver)cell.classList.add('enemy-reveal')}}
  else if(v===HIT){cell.classList.add('hit');cell.textContent='X';sw=STATE_LABEL.hit}
- else if(v===MINE_HIT){cell.classList.add('mine');sw=STATE_LABEL.mine;if(isOpponent&&gameOver)cell.classList.add('enemy-reveal')}
+ else if(v===MINE_HIT){cell.classList.add('mine','mine-hit');sw=STATE_LABEL.mine;if(isOpponent&&gameOver)cell.classList.add('enemy-reveal')}
  else if(v===MISS){cell.classList.add('miss');cell.textContent='·';sw=STATE_LABEL.miss}
  else if(v===SUNK){cell.classList.add('sunk');cell.textContent='X';sw=STATE_LABEL.sunk}
  else if(v===DEAD){cell.classList.add('dead');cell.textContent='·'}
@@ -958,7 +1038,7 @@ function renderBoard(boardEl,grid,isOpponent,gameOver, shipsData, isStrip){
  cell.tabIndex=0;
  if(!cell._wired){
  cell.onclick=()=>handleShot(+cell.dataset.r,+cell.dataset.c);
- cell.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===''){ e.preventDefault(); handleShot(+cell.dataset.r,+cell.dataset.c); } };
+ cell.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); handleShot(+cell.dataset.r,+cell.dataset.c); } };
  cell._wired=true;
  }
  }else{
@@ -986,6 +1066,7 @@ async function refreshState(){
  return;
  }
  if(!res.ok){
+ if(res.error!=='not_found') return;
  localStorage.removeItem('sb_game');
  setStatus(t('gameOver'));
  $('actions').className='btn-row';
@@ -1148,6 +1229,9 @@ function showFirstRollPopup(st, rollFn, rerollFn, opts){
  }
  _rollPopupCode = code;
  _rollPopupProceed = proceedFn;
+ const popupSignature=JSON.stringify([code,st.my_roll,st.opp_roll,solo,rollFn,rerollFn]);
+ if(_rollPopupEl._signature===popupSignature) return;
+ _rollPopupEl._signature=popupSignature;
  _rollPopupEl.innerHTML = `<div class="modal roll-popup">${_rollPopupInner(st, rollFn, rerollFn, {solo, code})}</div>`;
 
  // Focus the primary action for keyboard users.
@@ -1290,7 +1374,7 @@ async function ackRoll(){
  }
  if(state.all_sunk||state.my_all_sunk){
  if(!document.querySelector('.overlay')){
- showResult(state.all_sunk ? '': '', state.all_sunk ? t('win') : t('lose'), state.all_sunk ? t('winDesc') : t('loseDesc'), state.strip);
+ showResult('', state.all_sunk ? t('win') : t('lose'), state.all_sunk ? t('winDesc') : t('loseDesc'), state.strip, null, null, state.all_sunk?'win':'lose');
  }
  return;
  }
@@ -1347,13 +1431,13 @@ function updateUI(){
  return;
  }
  if(s.all_sunk && s.strip && !s.opp_stake && !s.strip_photo){
- setStatus('' + {ru:'Ожидание фото...',uk:'Очікування фото...',en:'Waiting for photo...'}[lang], 'battle');
+ setStatus('' + {ru:'Ожидание фото…',uk:'Очікування фото…',en:'Waiting for photo…'}[lang], 'battle');
  if(!_stripPhotoWaitTimer){
  _stripPhotoWaitTimer = setTimeout(() => {
  _stripPhotoWaitTimer = null;
  stopGamePoll('sea_battle');
  localStorage.removeItem('sb_game');
- showResult('',t('win'),{ru:'Соперник не отправил фото',uk:'Суперник не надіслав фото',en:'Opponent did not send a photo'}[lang], true);
+ showResult('',t('win'),{ru:'Соперник не отправил фото',uk:'Суперник не надіслав фото',en:'Opponent did not send a photo'}[lang], true, null, null, 'win');
  }, 60000);
  }
  return;
@@ -1372,8 +1456,8 @@ function updateUI(){
  $('actions').innerHTML = `<div class="result-notice ${won ? 'win': 'lose'}">${resultTitle}<br><span style="font-size:13px;font-weight:400">${resultDesc}</span></div>`;
  if(!rematchPending) localStorage.removeItem('sb_game');
  $('app').insertBefore($('status'), $('app').firstChild);
- if(won)showResult('',resultTitle,resultDesc,s.strip);
- else if(s.my_all_sunk)showResult('',resultTitle,resultDesc,s.strip);
+ if(won)showResult('',resultTitle,resultDesc,s.strip,null,null,'win');
+ else if(s.my_all_sunk)showResult('',resultTitle,resultDesc,s.strip,null,null,'lose');
  return;
  }
 
@@ -1452,13 +1536,16 @@ function updateUI(){
  $('app').insertBefore($('status'), $('app').firstChild);
  // Reveal the opponent board with a soft fade/slide as the roll begins.
  const ow = $('oppBoardWrap');
+ const wasHidden=ow.classList.contains('hidden');
  ow.classList.remove('hidden');
+ if(wasHidden){
  ow.style.opacity = '0';
  ow.style.transform = 'translateY(12px)';
  requestAnimationFrame(() => requestAnimationFrame(() => {
  ow.style.opacity = '';
  ow.style.transform = '';
  }));
+ }
  setStatus(''+t('rollTitle'),'');
  // The popup now owns the opening-roll result. Continue runs ackRoll (which handles the solo
  // bot opening shot and the _rollAckShown guard).
@@ -1551,9 +1638,9 @@ function hideLoadingOverlay(){
 }
 
 const STRIP_LOADING_MSGS = {
- ru: { camera: 'Подготовка камеры...', process: 'Обработка фото...', create: 'Создание игры...', send: 'Отправка фото...'},
- uk: { camera: 'Підготовка камери...', process: 'Обробка фото...', create: 'Створення гри...', send: 'Надсилання фото...'},
- en: { camera: 'Preparing camera...', process: 'Processing photo...', create: 'Creating game...', send: 'Sending photo...'},
+ ru: { camera: 'Подготовка камеры…', process: 'Обработка фото…', create: 'Создание игры…', send: 'Отправка фото…'},
+ uk: { camera: 'Підготовка камери…', process: 'Обробка фото…', create: 'Створення гри…', send: 'Надсилання фото…'},
+ en: { camera: 'Preparing camera…', process: 'Processing photo…', create: 'Creating game…', send: 'Sending photo…'},
 };
 
 function showStripInfoOverlay(){
@@ -1654,15 +1741,16 @@ function shareGame(){
 }
 
 async function shareGameLink(code){
- if(!botUsername) await fetchBotInfo(2);
  if(!botUsername){
- setStatus({ru:'Не удалось создать ссылку. Попробуйте ещё раз.',uk:'Не вдалося створити посилання. Спробуйте ще раз.',en:'Could not create the link. Please try again.'}[lang], '');
+ setStatus({ru:'Подготавливаем ссылку…',uk:'Готуємо посилання…',en:'Preparing link…'}[lang], '');
+ await fetchBotInfo(2);
+ showRetry(botUsername ? {ru:'Ссылка готова',uk:'Посилання готове',en:'Link ready'}[lang] : {ru:'Не удалось получить данные бота',uk:'Не вдалося отримати дані бота',en:'Could not get bot details'}[lang],()=>shareGameLink(code));
  return;
  }
  const link=`https://t.me/${botUsername}?startapp=${encodeURIComponent(code)}`;
  const shareUrl=`https://t.me/share/url?url=${encodeURIComponent(link)}`;
  if(window.Telegram?.WebApp?.openTelegramLink){
- window.Telegram.WebApp.openTelegramLink(shareUrl);
+ window.Telegram?.WebApp?.openTelegramLink?.(shareUrl);
  }else if(navigator.share){
  try{await navigator.share({url:link});}catch(e){}
  }else if(navigator.clipboard){
@@ -1864,7 +1952,7 @@ function showMainMenu(){
  setStatus('');
  var lb=$('langBar');if(lb)lb.style.display='flex';
  $('actions').className='btn-row stack';
- const AR = `role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===''){event.preventDefault();this.click()}"`;
+ const AR = `role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"`;
  $('actions').innerHTML=`
  <div id="activeGamesContainer"></div>
  <div class="game-grid">
@@ -1898,6 +1986,7 @@ function showMenu(){ showMainMenu(); }
 function showHelp(){
  let game=currentGameType;
  let body;
+ const previousScreen=currentScreen;
  currentScreen='help';
  try{ if(typeof window.Telegram!=='undefined'&& window.Telegram.WebApp && window.Telegram.WebApp.BackButton) window.Telegram.WebApp.BackButton.show(); }catch(e){}
  if(!game){
@@ -1912,14 +2001,17 @@ function showHelp(){
  body=t('rulesBackgammon');
  }
  const o=document.createElement('div'); o.className='overlay';
+ o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',t('rules'));
+ o.id='helpOverlay';
  o.innerHTML=`<div class="modal"><h2>? ${t('rules')}</h2><p style="white-space:pre-line">${body}</p>
  <button class="btn primary" style="width:100%;margin:6px 0" id="helpClose">${t('close')||'Закрыть'}</button></div>`;
  document.body.appendChild(o);
  const cb=o.querySelector('#helpClose');
  cb.focus();
- cb.onclick=()=>o.remove();
+ const closeHelp=()=>{o.remove();currentScreen=previousScreen;};
+ cb.onclick=closeHelp;
  o.addEventListener('keydown',(e)=>{
- if(e.key==='Escape'){ e.preventDefault(); o.remove(); return; }
+ if(e.key==='Escape'){ e.preventDefault(); closeHelp(); return; }
  if(e.key==='Tab'){
  const f=[cb], first=f[0], last=f[f.length-1];
  if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
@@ -1947,7 +2039,7 @@ async function showStats(){
  $('header').classList.remove('in-game');
  $('app').insertBefore($('status'), $('app').firstChild);
  $('actions').className='btn-col';
- $('actions').innerHTML = `<div class="stats-loading"></div>`;
+ $('actions').innerHTML = `<div class="stats-loading" role="status" aria-live="polite"><span>${{ru:'Загрузка статистики…',uk:'Завантаження статистики…',en:'Loading statistics…'}[lang]}</span><div class="stats-skeleton-summary"></div><div class="stats-skeleton-row"></div><div class="stats-skeleton-row"></div></div>`;
  const res = await api('/api/stats', {uid:getUid()});
  if(res===null){
  showRetry(t('error'), ()=>showStats());
@@ -1962,17 +2054,18 @@ async function showStats(){
 }
 
 function renderStats(st){
- const winrateStr = st.winrate==null ? '—': st.winrate+'%';
+ const formatNumber = new Intl.NumberFormat(lang);
+ const winrateStr = st.winrate==null ? '—': formatNumber.format(st.winrate)+'%';
  let html = `
  <div class="stats-summary">
  <div class="stats-big">${winrateStr}</div>
  <div class="stats-big-label">${t('statsWinrate')}</div>
  <div class="stats-row">
- <div class="stats-cell win"><b>${st.wins}</b><span>${t('statsWins')}</span></div>
- <div class="stats-cell loss"><b>${st.losses}</b><span>${t('statsLosses')}</span></div>
- <div class="stats-cell draw"><b>${st.draws}</b><span>${t('statsDraws')}</span></div>
+ <div class="stats-cell win"><b>${formatNumber.format(st.wins)}</b><span>${t('statsWins')}</span></div>
+ <div class="stats-cell loss"><b>${formatNumber.format(st.losses)}</b><span>${t('statsLosses')}</span></div>
+ <div class="stats-cell draw"><b>${formatNumber.format(st.draws)}</b><span>${t('statsDraws')}</span></div>
  </div>
- <div class="stats-total">${t('statsTotal')}: ${st.total}</div>
+ <div class="stats-total">${t('statsTotal')}: ${formatNumber.format(st.total)}</div>
  </div>`;
  html += `<h3 class="stats-hist-title">${t('statsHistory')}</h3>`;
  if(!st.history || !st.history.length){
@@ -2019,7 +2112,7 @@ function renderPlayerName(){
 }
 function savePlayerName(v){
  playerName = (v||'').trim().slice(0,24);
- try{ localStorage.setItem('sb_name', playerName); }catch(e){}
+ try{ savePreference('sb_name', playerName); }catch(e){}
  renderPlayerName();
 }
 
@@ -2027,7 +2120,7 @@ function showSeaBattleMenu(){
  currentGameType='sea_battle'; setHelpVisible(true);
  currentScreen='sea_battle';
  try{ if(typeof window.Telegram!=='undefined'&& window.Telegram.WebApp && window.Telegram.WebApp.BackButton) window.Telegram.WebApp.BackButton.show(); }catch(e){}
- const AR = `role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===''){event.preventDefault();this.click()}"`;
+ const AR = `role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"`;
  var lb=$('langBar');if(lb)lb.style.display='none';
  setStripLockVisible(true);
  stripUnlocked=false; _stripTaps=0;
@@ -2066,7 +2159,7 @@ function tapStripLock(){
  const btn=document.getElementById('stripLockBtn');
  if(_stripTaps>=5){
  stripUnlocked=true; _stripTaps=0;
- if(btn){ btn.classList.add('strip-unlocked'); btn.title='Разблокировано'; }
+ if(btn){ btn.classList.add('strip-unlocked'); btn.title={ru:'Разблокировано',uk:'Розблоковано',en:'Unlocked'}[lang]; }
  const c=document.getElementById('stripCard'); if(c)c.style.display='';
  } else if(btn){
  btn.classList.remove('strip-unlocked');
@@ -2084,6 +2177,8 @@ function setStripLockVisible(v){
 let currentGameType = null;
 let currentScreen = 'menu';
 window.__sbBack = function(){
+ const helpClose=document.querySelector('#helpOverlay #helpClose');
+ if(helpClose){helpClose.click();return;}
  if(currentScreen==='menu'){
  try{ if(typeof window.Telegram!=='undefined'&& window.Telegram.WebApp && window.Telegram.WebApp.BackButton) window.Telegram.WebApp.BackButton.hide(); }catch(e){}
  return;
@@ -2161,7 +2256,7 @@ async function handleShot(r,c){
  updateUI();
  if(state.all_sunk||state.my_all_sunk){
  if(!document.querySelector('.overlay')){
- showResult(state.all_sunk ? '': '', state.all_sunk ? t('win') : t('lose'), state.all_sunk ? t('winDesc') : t('loseDesc'), state.strip);
+ showResult('', state.all_sunk ? t('win') : t('lose'), state.all_sunk ? t('winDesc') : t('loseDesc'), state.strip, null, null, state.all_sunk?'win':'lose');
  }
  return;
  }
@@ -2185,20 +2280,20 @@ async function sendOpponentMessage(game='sea_battle', code=gameCode, gameState=s
  api('/api/message_opponent',{uid:getUid(),code,message:text,game}).then(res=>{
  setStatus(res && res.ok ? t('messageSent') : t('messageError'), res && res.ok ? '': 'battle');
  });
- });
+ },280);
 }
 
-function showResult(icon,title,desc,strip,playAgainFn,playAgainLabel){
+function showResult(icon,title,desc,strip,playAgainFn,playAgainLabel,outcome='neutral'){
  closeFirstRollPopup();
  setStripLockVisible(false);
  currentGameType=null; setHelpVisible(false);
  stripUnlocked=false;
  const o=document.createElement('div');
  o.className='overlay';
- const won = icon==='';
- if(icon==='')sfxWin();else sfxLose();
+ const won = outcome==='win';
+ if(outcome==='win')sfxWin();else if(outcome==='lose')sfxLose();
 
- if(strip && icon===''){
+ if(strip && outcome==='lose'){
  // The loser's stake photo was already committed (and
  // delivered to the winner) before the game started.
  o.innerHTML=`
@@ -2213,7 +2308,7 @@ function showResult(icon,title,desc,strip,playAgainFn,playAgainLabel){
  return;
  }
 
- if(strip && icon===''){
+ if(strip && outcome==='win'){
  const photo = state && (state.opp_stake || state.strip_photo) ? (state.opp_stake || state.strip_photo) : null;
  o.innerHTML=`
  <div class="modal">
@@ -2238,7 +2333,7 @@ function showResult(icon,title,desc,strip,playAgainFn,playAgainLabel){
  <div class="result-icon">${icon}</div>
  <h2>${title}</h2>
  <p>${desc}</p>
- <button class="btn success" style="margin-top:8px" onclick="this.closest('.overlay').remove();${paFn}">${paLabel}</button>
+ ${outcome==='neutral'?'':`<button class="btn success" style="margin-top:8px" onclick="this.closest('.overlay').remove();${paFn}">${paLabel}</button>`}
  <button class="btn outline" style="margin-top:8px" onclick="this.closest('.overlay').remove();showMenu()">${t('quit')}</button>
  </div>`;
  document.body.appendChild(o);
@@ -2292,40 +2387,49 @@ async function leaveGame(surrender){
 
 function showSeaBattle(){ showSeaBattleMenu(); }
 
-async function fetchActiveGames(){
+async function fetchActiveGames(offset=0){
  const cont=$('activeGamesContainer');
  if(!cont)return;
- const res=await api('/api/active_games',{uid:getUid()});
+ const res=await api('/api/active_games',{uid:getUid(),offset});
  if(!res||!res.ok||!res.games||!res.games.length){
  cont.innerHTML='';
  return;
  }
  var html='<div class="active-games"><h3>'+t('activeGames')+'</h3>';
  for(const g of res.games){
- const exitBtn='<button class="active-game-exit" title="'+{ru:'Выйти',uk:'Вийти',en:'Exit'}[lang]+'" onclick="event.stopPropagation();abandonGame(\''+g.type+'\',\''+g.code+'\')">x</button>';
+ const exitBtn='<button class="active-game-exit" aria-label="'+{ru:'Сдаться',uk:'Здатися',en:'Surrender'}[lang]+'" title="'+{ru:'Сдаться',uk:'Здатися',en:'Surrender'}[lang]+'" onclick="event.stopPropagation();abandonGame(\''+g.type+'\',\''+g.code+'\')">x</button>';
  if(g.type==='sea_battle'){
- var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание...',uk:'очікування...',en:'waiting...'}[lang]+'</span>';
+ var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
  html+='<div class="active-game-row" onclick="resumeSB(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
  }
  else if(g.type==='poker_dice'){
- var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание...',uk:'очікування...',en:'waiting...'}[lang]+'</span>';
+ var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
  html+='<div class="active-game-row" onclick="resumePd(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
  }
  else if(g.type==='checkers'){
- var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание...',uk:'очікування...',en:'waiting...'}[lang]+'</span>';
+ var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
  html+='<div class="active-game-row" onclick="resumeCk(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
  }
  else if(g.type==='backgammon'){
- var badge=g.my_turn?'<span class="badge playing"> '+t('bgYourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание...',uk:'очікування...',en:'waiting...'}[lang]+'</span>';
+ var badge=g.my_turn?'<span class="badge playing"> '+t('bgYourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
  html+='<div class="active-game-row" onclick="resumeBg(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
  }
  }
+ if(offset>0) html+=`<button class="btn outline" onclick="fetchActiveGames(${Math.max(0,offset-25)})">${{ru:'Назад',uk:'Назад',en:'Previous'}[lang]}</button>`;
+ if(offset+res.games.length<res.total) html+=`<button class="btn outline" onclick="fetchActiveGames(${offset+25})">${{ru:'Далее',uk:'Далі',en:'Next'}[lang]}</button>`;
  html+='</div>';
  cont.innerHTML=html;
+ cont.querySelectorAll('.active-game-row').forEach(row=>{
+  row.setAttribute('role','button'); row.tabIndex=0;
+  row.addEventListener('keydown',e=>{if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();row.click();}});
+ });
 }
 
 async function abandonGame(type, code){
  if(!code) return;
+ confirmDialog(t('surrender'),{ru:'Сдаться и завершить партию?',uk:'Здатися та завершити партію?',en:'Surrender and end this game?'}[lang],()=>confirmAbandonGame(type,code));
+}
+async function confirmAbandonGame(type, code){
  let endpoint = null;
  if(type==='poker_dice') endpoint='/api/pd_surrender';
  else if(type==='sea_battle') endpoint='/api/surrender';
@@ -2333,14 +2437,15 @@ async function abandonGame(type, code){
  else if(type==='backgammon') endpoint='/api/bg_surrender';
  if(!endpoint) return;
  const key = type==='poker_dice'?'pd_game':type==='sea_battle'?'sb_game':type==='checkers'?'ck_game':'bg_game';
- localStorage.removeItem(key);
- try {
- await api(endpoint, {uid:getUid(), code:code});
- } catch(e) {}
+ const res=await api(endpoint, {uid:getUid(), code:code});
+ if(!res || !res.ok){showRetry(t('error'),()=>confirmAbandonGame(type,code));return;}
+ if(localStorage.getItem(key)===code) localStorage.removeItem(key);
  fetchActiveGames();
 }
 
 function resumeSB(code){
+ currentScreen='sea_battle';
+ try{window.Telegram?.WebApp?.BackButton?.show();}catch(e){}
  gameCode=code;
  localStorage.setItem('sb_game',code);
  $('actions').innerHTML='';
@@ -2354,6 +2459,7 @@ function resumeCk(code){
   localStorage.setItem('ck_game',code);
   $('actions').innerHTML='';
   _lastCKSig=null; _lastCKBoardSig=null; currentScreen='checkers';
+  try{window.Telegram?.WebApp?.BackButton?.show();}catch(e){}
   // Reset ckArea visibility
   if($('ckArea')) $('ckArea').style.display='';
   // Reset the bot opening flag so the game renders correctly
@@ -2383,6 +2489,22 @@ initTheme();
 renderPlayerName();
 initTG();
 tryReconnect();
+if(document.documentElement.dataset.telegramSdkError==='1' && /tgWebAppData=/.test(location.hash+location.search)) setStatus({ru:'Не удалось загрузить Telegram. Откройте игру заново.',uk:'Не вдалося завантажити Telegram. Відкрийте гру заново.',en:'Could not load Telegram. Reopen the game.'}[lang],'battle');
+initializingPreferences=false;
+try{
+ window.Telegram?.WebApp?.CloudStorage?.getItems(preferenceKeys,(error,values)=>{
+  if(error||!values)return;
+  for(const key of preferenceKeys){
+   if(initialPreferences[key]!==null || changedPreferences.has(key) || !values[key])continue;
+   const value=values[key];
+   if(key==='sb_theme' && ['ocean','forest','classic'].includes(value)) setTheme(value);
+   else if(key==='sb_lang' && ['ru','uk','en'].includes(value)){if(currentScreen==='menu')setLang(value);}
+   else if(key==='sb_snd' && ['0','1'].includes(value)){_snd=value==='1';localStorage.setItem(key,value);}
+   else if(key==='sb_vibe' && ['0','1'].includes(value)){_vibe=value==='1';localStorage.setItem(key,value);}
+   else if(key==='sb_name'){playerName=value.slice(0,24);localStorage.setItem(key,playerName);renderPlayerName();}
+  }
+ });
+}catch(e){}
 
 // Pause polling while the tab/WebApp is hidden; resume (and force a refresh)
 // when it becomes visible again. Guarded so we never double-start a poll.

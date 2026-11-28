@@ -24,20 +24,20 @@ function showCheckers(){
  var savedCk = localStorage.getItem('ck_game');
  var resumeHtml = '';
  if(savedCk){
- resumeHtml = `<div class="active-game-row" onclick="resumeCk('${savedCk}')">
+ resumeHtml = `<div class="active-game-row" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="resumeCk('${savedCk}')">
  <div class="info"><span class="label"> </span><span class="code">${savedCk}</span></div>
  <span class="badge playing"> ${t('continue')}</span>
  </div>`;
  }
  $('actions').innerHTML=`
  ${resumeHtml}
- <div class="game-card" aria-label="${t('vsBot')}" onclick="ckStartSolo()" style="margin-bottom:8px">
- <img src="/static/mode-bot.svg" class="card-icon">
+ <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsBot')}" onclick="ckStartSolo()" style="margin-bottom:8px">
+ <img src="/static/mode-bot.svg" class="card-icon" alt="">
  <div class="card-name">${t('vsBot')}</div>
  </div>
  ${!savedCk ? `
- <div class="game-card" aria-label="${t('vsFriend')}" onclick="ckNewMulti()" style="margin-bottom:8px">
- <img src="/static/mode-friend.svg" class="card-icon">
+ <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsFriend')}" onclick="ckNewMulti()" style="margin-bottom:8px">
+ <img src="/static/mode-friend.svg" class="card-icon" alt="">
  <div class="card-name">${t('vsFriend')}</div>
  </div>
  ` : ''}
@@ -95,6 +95,7 @@ async function ckRefreshState(){
  try{
  const res=await api('/api/checkers_state',{uid:getUid(),code:ckCode});
  notePollResult('checkers', res!==null);
+ if(res===null || (res && !res.ok && res.error!=='not_found')) return;
  if(!res||!res.ok){
  localStorage.removeItem('ck_game');
  ckCode=null;
@@ -180,7 +181,7 @@ async function ckShowGame(st){
  desc = t('checkers');
  // Only show popup if none exists (handles double call on win: player_state + state)
  if(!document.querySelector('.overlay')){
- showResult(icon,title,desc,false,'ckStartSolo()',t('playAgain'));
+ showResult(icon,title,desc,false,'ckStartSolo()',t('playAgain'),st.draw?'draw':(st.winner===st.my_color?'win':'lose'));
  }
  const el=$('ckActions');
  el.className='btn-col';
@@ -364,7 +365,7 @@ function ckRenderBoard(st){
  cell.setAttribute('role','button');
  cell.tabIndex = 0;
  cell.setAttribute('aria-label', ariaCellLabel(r,c, piece, true));
- cell.onkeydown = (e)=>{ if(e.key==='Enter'||e.key===''){ e.preventDefault(); ckCellClick(r,c); } };
+ cell.onkeydown = (e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); ckCellClick(r,c); } };
  }
  if(isDark&&ckDests&&ckDests.has(visIdx)){
  cell.classList.add('highlight-dest');
@@ -373,7 +374,7 @@ function ckRenderBoard(st){
  cell.setAttribute('role','button');
  cell.tabIndex = 0;
  cell.setAttribute('aria-label', ariaCellLabel(r,c, piece, false));
- cell.onkeydown = (e)=>{ if(e.key==='Enter'||e.key===''){ e.preventDefault(); ckCellClick(r,c); } };
+ cell.onkeydown = (e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); ckCellClick(r,c); } };
  }
  if(ckHint){
  const isCaptureHint = Math.abs(ckHint[0] - ckHint[2]) > 1 || Math.abs(ckHint[1] - ckHint[3]) > 1;

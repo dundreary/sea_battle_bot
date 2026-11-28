@@ -68,20 +68,20 @@ function showPokerDice(){
  var hasActiveGame = !!savedPd;
  var resumeHtml = '';
  if(hasActiveGame){
- resumeHtml = `<div class="active-game-row" onclick="resumePd('${savedPd}')">
+ resumeHtml = `<div class="active-game-row" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="resumePd('${savedPd}')">
  <div class="info"><span class="label"> </span><span class="code">${savedPd}</span></div>
  <span class="badge playing"> ${t('continue')||'Продолжить'}</span>
  </div>`;
  }
  $('actions').innerHTML=`
  ${resumeHtml}
- <div class="game-card" aria-label="${t('vsBot')}" onclick="pdStartSolo()" style="margin-bottom:8px">
- <img src="/static/mode-bot.svg" class="card-icon">
+ <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsBot')}" onclick="pdStartSolo()" style="margin-bottom:8px">
+ <img src="/static/mode-bot.svg" class="card-icon" alt="">
  <div class="card-name">${t('vsBot')}</div>
  </div>
  ${!hasActiveGame ? `
- <div class="game-card" aria-label="${t('vsFriend')}" onclick="pdNewMulti()" style="margin-bottom:8px">
- <img src="/static/mode-friend.svg" class="card-icon">
+ <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsFriend')}" onclick="pdNewMulti()" style="margin-bottom:8px">
+ <img src="/static/mode-friend.svg" class="card-icon" alt="">
  <div class="card-name">${t('vsFriend')}</div>
  </div>
  ` : ''}
@@ -141,6 +141,7 @@ async function pdRefreshState(){
  try{
  const res=await api('/api/pd_state',{uid:getUid(),code:pdCode});
  notePollResult('poker_dice', res!==null);
+ if(res===null || (res && !res.ok && res.error!=='not_found')) return;
  if(!res||!res.ok){
  localStorage.removeItem('pd_game');
  pdCode=null;
@@ -279,6 +280,10 @@ function pdRenderScorecard(st){
 
  // Attach click handlers for available categories
  table.querySelectorAll('tr.available').forEach(row => {
+ row.tabIndex=0;
+ row.setAttribute('role','button');
+ row.setAttribute('aria-label',catName(row.dataset.cat));
+ row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click();}});
  row.addEventListener('click', () => {
  const cat = row.dataset.cat;
  if(cat) pdDoScore(cat);
@@ -322,6 +327,11 @@ function pdRenderDice(st){
  die.dataset.idx=i;
  if(st.my_turn && !showOpp && !st.scored && st.rolls_left>0){
  if(pdKept.has(i)) die.classList.add('kept');
+ die.tabIndex=0;
+ die.setAttribute('role','button');
+ die.setAttribute('aria-label',`${{ru:'Кость',uk:'Кістка',en:'Die'}[lang]} ${i+1}: ${val}`);
+ die.setAttribute('aria-pressed',String(pdKept.has(i)));
+ die.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();die.click();}};
  die.onclick=()=>pdToggleKeep(i);
  }
  cont.appendChild(die);
@@ -510,7 +520,7 @@ function pdRenderDice(st){
  const oppCell = row.querySelectorAll('.cat-score')[1];
  if (oppCell) {
  oppCell.textContent = pts !== undefined ? pts : '';
- oppCell.style.color = 'var(--bg-main)';
+ oppCell.style.color = 'var(--on-accent)';
  oppCell.style.fontWeight = 'bold';
  }
  await _aiDelay(1000);
@@ -848,7 +858,7 @@ async function pdRunBotTurn(){
      const oppCell = row.querySelectorAll('.cat-score')[1];
      if (oppCell) {
        oppCell.textContent = pts !== undefined ? pts : '';
-       oppCell.style.color = 'var(--bg-main)';
+       oppCell.style.color = 'var(--on-accent)';
        oppCell.style.fontWeight = 'bold';
      }
      await _aiDelay(1000);
@@ -1070,6 +1080,8 @@ function sharePdGame(){
 
 function resumePd(code){
  currentGameType=null; setHelpVisible(false); setStripLockVisible(false);
+ currentScreen='poker_dice';
+ try{window.Telegram?.WebApp?.BackButton?.show();}catch(e){}
  pdCode=code;
  _lastPDSig=null;
  localStorage.setItem('pd_game',code);

@@ -19,7 +19,7 @@ INITIAL_BOARD_SHORT: List[int] = [
 
 def direction(player: int, variant: str) -> int:
     # Long narde: both players travel the same rotational direction (toward index 0).
-    if variant == 'long':
+    if variant in ('long', 'long2'):
         return -1
     return 1 if player == WHITE else -1
 
@@ -29,6 +29,8 @@ def opponent(player: int) -> int:
 
 
 def is_home(point: int, player: int, variant: str) -> bool:
+    if variant == 'long2':
+        return 0 <= point < 6 if player == WHITE else 12 <= point < 18
     if variant == 'long':
         return 0 <= point < 6
     if player == WHITE:
@@ -116,6 +118,11 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
         if not _own_at(board, head_black, i, player, variant):
             continue
         to_idx = i + dir * die
+        if variant == 'long2' and player == BLACK:
+            if is_home(i, player, variant) and to_idx < 12:
+                to_idx = -1
+            elif to_idx < 0:
+                to_idx += POINTS
         if 0 <= to_idx < POINTS:
             if available(to_idx):
                 moves.append((i, to_idx))
@@ -127,6 +134,25 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
                 elif die > dist and not _has_higher_checker(board, head_black, i, player, variant):
                     moves.append((i, -1))
 
+    if variant == 'long2':
+        opp = opponent(player)
+        opp_head = 23 if opp == WHITE else 11
+        opp_off = off[0 if opp == WHITE else 1]
+        def permitted(move):
+            src, dst = move
+            if dst < 0:
+                return True
+            b = board[:]
+            b[src] -= player
+            b[dst] += player
+            for start in range(19):
+                points = [(opp_head - step) % POINTS for step in range(start, start + 6)]
+                if all(b[p] * player > 0 for p in points):
+                    ahead = opp_off > 0 or any(b[(opp_head-step) % POINTS] * opp > 0 for step in range(start+6, POINTS))
+                    if not ahead:
+                        return False
+            return True
+        moves = [move for move in moves if permitted(move)]
     return moves
 
 
@@ -177,6 +203,8 @@ def apply_move(board: List[int], head_black: int, bar: List[int], off: List[int]
 
 
 def _bear_off_distance(point: int, player: int, variant: str) -> int:
+    if variant == 'long2':
+        return point + 1 if player == WHITE else point - 11
     if variant == 'long':
         return point + 1
     if player == WHITE:
@@ -185,7 +213,9 @@ def _bear_off_distance(point: int, player: int, variant: str) -> int:
 
 
 def _has_higher_checker(board: List[int], head_black: int, point: int, player: int, variant: str) -> bool:
-    if variant == 'short' and player == WHITE:
+    if variant == 'long2' and player == BLACK:
+        lo, hi = point + 1, 18
+    elif variant == 'short' and player == WHITE:
         lo, hi = 0, point
     else:
         lo, hi = point + 1, POINTS
@@ -311,11 +341,12 @@ class BackgammonGame(BaseGame):
     def __init__(self, code: str, player1_id: int, player2_id: Optional[int] = None,
                  solo: bool = False, difficulty: int = 2, variant: str = 'short'):
         super().__init__(code, player1_id, player2_id, solo, difficulty)
-        self.variant = variant if variant in ('short', 'long') else 'short'
-        if self.variant == 'long':
+        self.variant = 'long2' if variant == 'long' else 'short'
+        if self.variant == 'long2':
             self.board: List[int] = [0] * POINTS
             self.board[HEAD] = 15
-            self.head_black: int = 15
+            self.board[11] = -15
+            self.head_black: int = 0
         else:
             self.board = list(INITIAL_BOARD_SHORT)
             self.head_black = 0
@@ -333,6 +364,7 @@ class BackgammonGame(BaseGame):
         # opening roll (two if the opening roll is a double 6/4/3).
         self.head_first_roll: bool = True
         self.head_moves: int = 0
+        self.opened_players: List[int] = []
 
     @property
     def current_player(self):
@@ -371,6 +403,11 @@ class BackgammonGame(BaseGame):
             else:
                 self.turn = BLACK
             self.phase = 'playing'
+            if self.variant == 'short':
+                self.dice = [self.first_roll[1], self.first_roll[2]]
+                self.used_dice = 0
+                self.last_roll = list(self.dice)
+                self.last_roller = self.turn
         return res
 
     def roll(self, uid: int) -> Optional[Dict]:
@@ -388,15 +425,49 @@ class BackgammonGame(BaseGame):
         return self.get_state(uid)
 
     def _skip_blocked_dice(self):
-        """Skip dice that have no legal moves, so dice[used_dice] is always a playable die."""
-        while self.used_dice < len(self.dice):
-            die_val = self.dice[self.used_dice]
-            if legal_moves_for_die(self.board, self.head_black, self.bar, self.off,
-                                   self.turn, die_val, self.variant):
-                break
-            self.used_dice += 1
+        if self.used_dice < len(self.dice) and not self._turn_choices():
+            self.used_dice = len(self.dice)
+
+    def _turn_choices(self):
+        """First moves from sequences using the greatest possible number of dice."""
+        remaining = self.dice[self.used_dice:]
+        head = 11 if self.variant == 'long2' and self.turn == BLACK else HEAD
+        def search(board, hb, bar, off, dice, head_moves):
+            paths = []
+            for die in set(dice):
+                moves = legal_moves_for_die(board, hb, bar, off, self.turn, die, self.variant)
+                if self.variant in ('long', 'long2') and head_moves >= self._head_limit():
+                    moves = [m for m in moves if m[0] != head]
+                for move in moves:
+                    b, br, of = board[:], bar[:], off[:]
+                    next_hb = apply_move(b, hb, br, of, self.turn, *move, self.variant)
+                    rest = list(dice); rest.remove(die)
+                    tails = search(b, next_hb, br, of, rest, head_moves + int(move[0] == head))
+                    paths.extend([[(die, move)] + tail for tail in tails] if tails else [[(die, move)]])
+            return paths
+        paths = search(self.board, self.head_black, self.bar, self.off, remaining, self.head_moves)
+        if not paths:
+            return []
+        longest = max(map(len, paths))
+        paths = [p for p in paths if len(p) == longest]
+        if longest == 1 and len(remaining) == 2 and remaining[0] != remaining[1]:
+            largest = max(p[0][0] for p in paths)
+            paths = [p for p in paths if p[0][0] == largest]
+        return list(dict.fromkeys(p[0] for p in paths))
+
+    def _legal_for_die(self, die_val):
+        moves = legal_moves_for_die(self.board, self.head_black, self.bar, self.off,
+                                    self.turn, die_val, self.variant)
+        if self.variant in ('long', 'long2') and self.head_moves >= self._head_limit():
+            head = 11 if self.variant == 'long2' and self.turn == BLACK else HEAD
+            moves = [m for m in moves if m[0] != head]
+        return moves
 
     def _head_limit(self) -> int:
+        if self.variant == 'long2':
+            if self.turn not in self.opened_players and len(set(self.dice)) == 1 and self.dice and self.dice[0] in (3, 4, 6):
+                return 2
+            return 1
         if self.variant != 'long' or not self.head_first_roll:
             return 999
         is_double = len(set(self.dice)) == 1
@@ -408,16 +479,16 @@ class BackgammonGame(BaseGame):
         """Apply one die move. Returns True if the move was valid and applied."""
         if not self.dice or self.used_dice >= len(self.dice):
             return False
-        if self.variant == 'long' and from_idx == HEAD and self.head_moves >= self._head_limit():
+        head = (HEAD if self.turn == WHITE else 11) if self.variant == 'long2' else HEAD
+        if self.variant in ('long', 'long2') and from_idx == head and self.head_moves >= self._head_limit():
             return False
+        choices = self._turn_choices()
         for i in range(self.used_dice, len(self.dice)):
             die_val = self.dice[i]
-            allowed = legal_moves_for_die(self.board, self.head_black, self.bar, self.off,
-                                          self.turn, die_val, self.variant)
-            if (from_idx, to_idx) in allowed:
+            if (die_val, (from_idx, to_idx)) in choices:
                 self.head_black = apply_move(self.board, self.head_black, self.bar, self.off,
                                              self.turn, from_idx, to_idx, self.variant)
-                if self.variant == 'long' and from_idx == HEAD:
+                if self.variant in ('long', 'long2') and from_idx == head:
                     self.head_moves += 1
                 self.dice[i], self.dice[self.used_dice] = self.dice[self.used_dice], self.dice[i]
                 self.used_dice += 1
@@ -494,6 +565,8 @@ class BackgammonGame(BaseGame):
         return False
 
     def _switch_turn(self):
+        if self.variant == 'long2' and self.turn not in self.opened_players:
+            self.opened_players.append(self.turn)
         self.dice = []
         self.used_dice = 0
         self.head_moves = 0
@@ -529,9 +602,9 @@ class BackgammonGame(BaseGame):
         best_score = None
         for f, t in moves:
             b = self.board[:]
-            hb = apply_move(b, self.head_black, self.bar, self.off, BLACK, f, t, self.variant)
             br = self.bar[:]
             of = self.off[:]
+            hb = apply_move(b, self.head_black, br, of, BLACK, f, t, self.variant)
             # Opponent (white) replies greedily with the remaining dice.
             opp_score = _score_sequence(b, hb, br, of, WHITE, self.variant, remaining)
             # Our resulting board score from our own perspective.
@@ -549,7 +622,8 @@ class BackgammonGame(BaseGame):
     def _bot_play(self):
         if self.phase != 'playing' or self.turn != BLACK:
             return
-        self.dice = roll_dice()
+        if not self.dice:
+            self.dice = roll_dice()
         self.used_dice = 0
         self.head_moves = 0
         self.last_roll = list(self.dice)
@@ -558,26 +632,14 @@ class BackgammonGame(BaseGame):
         expert = self.difficulty >= 4
         while self.used_dice < len(self.dice):
             die_val = self.dice[self.used_dice]
-            if self.variant == 'long' and HEAD in (m[0] for m in
-                legal_moves_for_die(self.board, self.head_black, self.bar, self.off,
-                                    BLACK, die_val, self.variant)) \
-                    and self.head_moves >= self._head_limit():
-                self.used_dice += 1
-                continue
-            if expert:
-                mv = self._choose_expert_move(die_val)
-            else:
-                mv = self._choose_medium_move(die_val)
+            choices = self._turn_choices()
+            choice = max(choices, key=lambda item: evaluate_move(self.board, self.head_black, self.bar, self.off, BLACK, item[1][0], item[1][1], self.variant)) if choices else None
+            mv = choice[1] if choice else None
             if mv is None:
-                self.used_dice += 1
-                continue
+                break
             f, t = mv
-            self.head_black = apply_move(self.board, self.head_black, self.bar, self.off,
-                                         BLACK, f, t, self.variant)
-            if self.variant == 'long' and f == HEAD:
-                self.head_moves += 1
+            self._make_single_move(f, t)
             self.last_move.append((f, t))
-            self.used_dice += 1
 
     def pass_turn(self, uid: int) -> Optional[Dict]:
         color = self.player_color(uid)
@@ -588,11 +650,8 @@ class BackgammonGame(BaseGame):
         if not self.dice:
             return None
         if self.used_dice < len(self.dice):
-            remaining = self._remaining_dice()
-            for die_val in remaining:
-                if legal_moves_for_die(self.board, self.head_black, self.bar, self.off,
-                                       self.turn, die_val, self.variant):
-                    return None
+            if self._turn_choices():
+                return None
         self._finish_turn(run_bot=True)
         return self.get_state(uid)
 
@@ -610,14 +669,12 @@ class BackgammonGame(BaseGame):
         remaining = self._remaining_dice()
         moves_for_current: List[Tuple[int, int]] = []
         if my_turn and remaining:
-            for die_val in remaining:
-                moves_for_current.extend(legal_moves_for_die(
-                    self.board, self.head_black, self.bar, self.off,
-                    self.turn, die_val, self.variant))
+            moves_for_current = [move for _, move in self._turn_choices()]
         return {
             'code': self.code,
             'solo': self.solo,
-            'variant': self.variant,
+            'variant': 'long' if self.variant == 'long2' else self.variant,
+            'board_version': 2 if self.variant == 'long2' else 1,
             'difficulty': self.difficulty,
             'phase': self.phase,
             'board': list(self.board),
@@ -665,6 +722,7 @@ class BackgammonGame(BaseGame):
             'first_roll': self.first_roll_dict(),
             'head_first_roll': self.head_first_roll,
             'head_moves': self.head_moves,
+            'opened_players': self.opened_players,
             'created_at': self.created_at,
         }
 
@@ -673,7 +731,7 @@ class BackgammonGame(BaseGame):
         game = BackgammonGame.__new__(BackgammonGame)
         game._from_dict_common(data)
         game.variant = data.get('variant', 'short')
-        if game.variant == 'long':
+        if game.variant in ('long', 'long2'):
             game.board = list(data.get('board', [0] * POINTS))
             if not game.board:
                 game.board = [0] * POINTS
@@ -693,4 +751,5 @@ class BackgammonGame(BaseGame):
         game.last_roller = data.get('last_roller')
         game.head_first_roll = data.get('head_first_roll', True)
         game.head_moves = data.get('head_moves', 0)
+        game.opened_players = data.get('opened_players', [])
         return game

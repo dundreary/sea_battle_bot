@@ -18,7 +18,7 @@ from checkers import CheckersGame, BLACK, opponent, get_legal_moves, has_pieces
 from backgammon import BackgammonGame as BGGame
 from checkers_ai import get_ai_move
 from persist import save, flush, MAX_AGE
-from auth import validate_init_data
+from auth import validate_init_data, issue_session, validate_session
 import config
 
 from registry import REGISTRIES, STATE_LOCK as _state_lock
@@ -268,6 +268,9 @@ def _authenticate(data):
             return int(uid) if uid else None
         except (TypeError, ValueError):
             return None
+    if data.get('session_token'):
+        session, _ = validate_session(data['session_token'], config.BOT_TOKEN)
+        return session['uid'] if session else None
     init_data = data.get("init_data", "")
     if init_data:
         return validate_init_data(init_data, config.BOT_TOKEN)
@@ -854,6 +857,8 @@ def _handle_message_opponent(data, uid, code):
         game.player2_id if uid == game.player1_id else game.player1_id
     )
     game.in_game_messages = getattr(game, "in_game_messages", [])
+    if len(game.in_game_messages) >= 50:
+        return {"error": "message_queue_full"}
     game.in_game_messages.append({
         "recipient": recipient,
         "text": message,
@@ -1173,7 +1178,11 @@ def _handle_active_games(data, uid, code):
         if color is not None:
             _add_active_game(games_list, 'backgammon', bg_code, g, g.turn == color)
 
-    return {"ok": True, "games": games_list}
+    try:
+        offset = max(0, int(data.get('offset', 0)))
+    except (TypeError, ValueError):
+        offset = 0
+    return {"ok": True, "games": games_list[offset:offset+25], "total": len(games_list), "offset": offset}
 
 
 def _handle_bot_info(data, uid, code):
@@ -1870,6 +1879,23 @@ def handle_api(path, body, client_ip=None):
         data = {}
     code = data.get("code")
 
+    if path == '/api/session':
+        if data.get('session_token'):
+            session, error = validate_session(data['session_token'], config.BOT_TOKEN)
+            if error:
+                if error == 'auth_failed' and _rate_limit_exceeded('auth_failed', client_ip, AUTH_FAILURE_MAX_PER_WINDOW):
+                    return {'error': 'rate_limited'}
+                return {'error': error}
+            result = issue_session(session['uid'], config.BOT_TOKEN, session['deadline'])
+        else:
+            uid = validate_init_data(data.get('init_data', ''), config.BOT_TOKEN)
+            if uid is None:
+                if _rate_limit_exceeded('auth_failed', client_ip, AUTH_FAILURE_MAX_PER_WINDOW):
+                    return {'error': 'rate_limited'}
+                return {'error': 'auth_failed'}
+            result = issue_session(uid, config.BOT_TOKEN)
+        return {'ok': True, 'session': result} if result else {'error': 'session_expired'}
+
     handler = _HANDLERS.get(path)
     if not handler:
         return {"error": "unknown path"}
@@ -1881,6 +1907,10 @@ def handle_api(path, body, client_ip=None):
         # handler can accidentally gate on it.
         uid = None
     else:
+        if data.get('session_token') and not getattr(config, 'SKIP_TELEGRAM_AUTH', False):
+            session, error = validate_session(data['session_token'], config.BOT_TOKEN)
+            if error == 'session_expired':
+                return {'error': error}
         uid = _authenticate(data)
         if uid is None:
             # Throttle repeated failed-auth attempts per client_ip. A

@@ -12,6 +12,8 @@ import hashlib
 import hmac
 import json
 import time
+import base64
+import secrets
 from urllib.parse import parse_qsl
 
 
@@ -46,7 +48,7 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int = 36
     if not auth_date:
         return None
     try:
-        if time.time() - int(auth_date) > max_age_seconds:
+        if int(auth_date) > time.time() + 60 or time.time() - int(auth_date) > max_age_seconds:
             return None
     except ValueError:
         return None
@@ -59,3 +61,38 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int = 36
         return int(user["id"])
     except (ValueError, KeyError, TypeError):
         return None
+
+
+SESSION_TTL = 1800
+SESSION_MAX_AGE = 7 * 86400
+
+def issue_session(uid, bot_token, deadline=None):
+    now = int(time.time())
+    deadline = deadline if deadline is not None else now + SESSION_MAX_AGE
+    if deadline <= now:
+        return None
+    payload = {'v': 1, 'uid': uid, 'iat': now, 'exp': min(now + SESSION_TTL, deadline),
+               'deadline': deadline, 'nonce': secrets.token_urlsafe(16)}
+    encoded = base64.urlsafe_b64encode(json.dumps(payload, separators=(',', ':')).encode()).decode().rstrip('=')
+    key = hmac.new(bot_token.encode(), b'sea-battle-session-v1', hashlib.sha256).digest()
+    signature = hmac.new(key, encoded.encode(), hashlib.sha256).hexdigest()
+    return {'token': encoded + '.' + signature, 'exp': payload['exp'], 'deadline': deadline}
+
+def validate_session(token, bot_token):
+    try:
+        encoded, signature = token.split('.')
+        key = hmac.new(bot_token.encode(), b'sea-battle-session-v1', hashlib.sha256).digest()
+        expected = hmac.new(key, encoded.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(signature, expected):
+            return None, 'auth_failed'
+        payload = json.loads(base64.urlsafe_b64decode(encoded + '=' * (-len(encoded) % 4)))
+        if payload.get('v') != 1 or any(type(payload.get(k)) is not int for k in ('uid','iat','exp','deadline')):
+            return None, 'auth_failed'
+        now = int(time.time())
+        if payload['uid'] <= 0 or payload['iat'] > now + 60 or not payload['iat'] <= payload['exp'] <= payload['deadline']:
+            return None, 'auth_failed'
+        if now >= payload['exp'] or now >= payload['deadline']:
+            return None, 'session_expired'
+        return payload, None
+    except (ValueError, TypeError, KeyError, UnicodeError, json.JSONDecodeError):
+        return None, 'auth_failed'
