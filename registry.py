@@ -47,6 +47,7 @@ REGISTRIES: Dict[str, GameRegistry] = {
     "poker_dice": GameRegistry(),
     "checkers": GameRegistry(),
     "backgammon": GameRegistry(),
+    "durak": GameRegistry(),
 }
 
 # Guards all shared in-memory game state. Re-entrant so a handler that already

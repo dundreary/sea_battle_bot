@@ -179,6 +179,32 @@ const LANG = {
  rulesPokerDice: '3 броска. Отмечай кости OK, чтобы оставить. Заполни табло категориями (Пары, Стриты, Покер и т.д.), набери больше очков.',
  rulesCheckers: 'Ходи по диагонали, бей прыжком. Дойди до края — станешь дамкой (). Сними все шашки противника.',
  rulesBackgammon: 'Бросай кости и веди шашки от своего края к своему дому, затем снимай (bear-off). Первым сними все — победа.',
+ durak: 'Дурак',
+ durakAttack: 'Атаковать',
+ durakDefend: 'Отбиться',
+ durakTake: 'Взять карты',
+ durakEnd: 'Закончить атаку',
+ durakTrump: 'Козырь',
+ durakDeck: 'Колода',
+ durakWaiting: 'Ждём соперника',
+ durakYourTurn: 'Ваш ход',
+ durakOpponentTurn: 'Ход соперника',
+ durakRoleAttack: 'Вы атакуете',
+ durakRoleDefend: 'Вы защищаетесь',
+ durakCode: 'Код игры',
+ durakCodeHint: 'Отправь код другу, чтобы он подключился',
+ durakInvite: 'Пригласить друга',
+ dkStale: 'Состояние изменилось, обновляем…',
+ durakNewSolo: 'Играть с ботом',
+ durakNewMulti: 'Играть с другом',
+ durakContinue: 'Продолжить игру',
+ durakChooseCard: 'Выберите карту',
+ durakTable: 'Карты на столе',
+ durakCardsLeft: 'карт',
+ durakWin: 'Победа',
+ durakLose: 'Поражение',
+ durakDraw: 'Ничья',
+ rulesDurak: 'Подкидной Дурак на двоих. 36 карт, по 6 на руку. Атакуй картой, защищайся старшей той же масти или козырем. Можно подкидывать карты тех же достоинств. Если нечем отбиться — бери карты. Первым атакует владелец младшего козыря.',
  },
  uk: {
  title: 'Морський бій',
@@ -360,6 +386,32 @@ const LANG = {
  rulesPokerDice: '3 кидки. Позначай кістки OK, щоб залишити. Заповни табло категоріями (Пари, Стріті, Покер тощо), набери більше очок.',
  rulesCheckers: 'Ходи по діагоналі, бий стрибком. Дійди до края — станеш дамкою (). Зніми всі шашки супротивника.',
  rulesBackgammon: 'Кидай кістки і веди шашки від свого краю до свого дому, потім знімай (bear-off). Першим зніми всі — перемога.',
+ durak: 'Дурак',
+ durakAttack: 'Атакувати',
+ durakDefend: 'Відбитися',
+ durakTake: 'Взяти карти',
+ durakEnd: 'Закінчити атаку',
+ durakTrump: 'Козир',
+ durakDeck: 'Колода',
+ durakWaiting: 'Чекаємо суперника',
+ durakYourTurn: 'Ваш хід',
+ durakOpponentTurn: 'Хід суперника',
+ durakRoleAttack: 'Ви атакуєте',
+ durakRoleDefend: 'Ви захищаєтеся',
+ durakCode: 'Код гри',
+ durakCodeHint: 'Надішли код другові, щоб він підключився',
+ durakInvite: 'Запросити друга',
+ dkStale: 'Стан змінився, оновлюємо…',
+ durakNewSolo: 'Грати з ботом',
+ durakNewMulti: 'Грати з другом',
+ durakContinue: 'Продовжити гру',
+ durakChooseCard: 'Виберіть карту',
+ durakTable: 'Карти на столі',
+ durakCardsLeft: 'карт',
+ durakWin: 'Перемога',
+ durakLose: 'Поразка',
+ durakDraw: 'Нічия',
+ rulesDurak: 'Підкидний Дурак удвох. 36 карт, по 6 на руку. Атакуй картою, захищайся старшою тієї ж масті або козирем. Можна підкидати карти тих самих гідностей. Якщо немає чим відбитися — бери карти. Першим атакує власник молодшого козиря.',
  },
  en: {
  title: 'Sea Battle',
@@ -541,6 +593,32 @@ const LANG = {
  rulesPokerDice: '3 rolls. Mark dice OK to keep them. Fill the scorecard with categories (Pairs, Straights, Poker, etc.) and score more points.',
  rulesCheckers: 'Move diagonally, capture by jumping. Reach the far row to become a King (). Capture all opponent pieces.',
  rulesBackgammon: 'Roll dice and move checkers from your edge to your home, then bear them off. First to bear off all checkers wins.',
+ durak: 'Durak',
+ durakAttack: 'Attack',
+ durakDefend: 'Defend',
+ durakTake: 'Take cards',
+ durakEnd: 'End attack',
+ durakTrump: 'Trump',
+ durakDeck: 'Deck',
+ durakWaiting: 'Waiting for opponent',
+ durakYourTurn: 'Your turn',
+ durakOpponentTurn: 'Opponent turn',
+ durakRoleAttack: 'You are attacking',
+ durakRoleDefend: 'You are defending',
+ durakCode: 'Game code',
+ durakCodeHint: 'Send the code to a friend to join',
+ durakInvite: 'Invite a friend',
+ dkStale: 'State changed, refreshing…',
+ durakNewSolo: 'Play the bot',
+ durakNewMulti: 'Play a friend',
+ durakContinue: 'Continue game',
+ durakChooseCard: 'Choose a card',
+ durakTable: 'Cards on table',
+ durakCardsLeft: 'cards',
+ durakWin: 'Victory',
+ durakLose: 'Defeat',
+ durakDraw: 'Draw',
+ rulesDurak: 'Throw-in Durak for two. 36 cards, six in hand. Attack with a card; defend with a higher card of the same suit or a trump. You may throw in cards of matching ranks. If you cannot defend, take the cards. The lowest trump starts.',
  }
 };
 
@@ -556,6 +634,7 @@ function hideAllGameAreas(){
  $('pdArea').style.display='none';
  $('ckArea').style.display='none';
  $('bgArea').style.display='none';
+ const _dkArea=$('dkArea'); if(_dkArea) _dkArea.style.display='none';
  const _sh=$('shipHint'); if(_sh) _sh.innerHTML='';
  // The backgammon board bleeds .main's side padding to use the full phone
  // width (see .main.bg-mode in style.css). Any other screen taking over
@@ -1772,7 +1851,10 @@ function copyToClipboard(text, msg){
 }
 
 async function joinByCode(code){
+ try{ if(typeof dkSeq!=='undefined') dkSeq++; if(typeof dkPendingResult!=='undefined') dkPendingResult=null; }catch(e){}
+ const joinSeq = (typeof dkSeq!=='undefined') ? dkSeq : 0;
  const resolveRes = await api('/api/resolve_code', {code});
+ if(typeof dkSeq!=='undefined' && dkSeq!==joinSeq) return;
  if(resolveRes===null){
  showRetry(t('error'), ()=>joinByCode(code));
  return;
@@ -1784,6 +1866,7 @@ async function joinByCode(code){
  const gameType = resolveRes.game;
  if(gameType === 'sea_battle'){
  const res = await api('/api/join', {uid: getUid(), code});
+ if(typeof dkSeq!=='undefined' && dkSeq!==joinSeq) return;
  if(res===null){ showRetry(t('error'), ()=>joinByCode(code)); return; }
  if(!res || !res.ok){ setStatus(t('joinError')); return; }
  gameCode = code;
@@ -1794,6 +1877,7 @@ async function joinByCode(code){
  startGamePoll('sea_battle', code, refreshState);
  } else if(gameType === 'poker_dice'){
  const res = await api('/api/pd_join', {uid: getUid(), code});
+ if(typeof dkSeq!=='undefined' && dkSeq!==joinSeq) return;
  if(res===null){ showRetry(t('error'), ()=>joinByCode(code)); return; }
  if(!res || !res.ok){ setStatus(t('joinError')); return; }
  pdCode = code;
@@ -1803,6 +1887,7 @@ async function joinByCode(code){
  startGamePoll('poker_dice', code, pdRefreshState);
  } else if(gameType === 'checkers'){
  const res = await api('/api/checkers_join', {uid: getUid(), code});
+ if(typeof dkSeq!=='undefined' && dkSeq!==joinSeq) return;
  if(res===null){ showRetry(t('error'), ()=>joinByCode(code)); return; }
  if(!res || !res.ok){ setStatus(t('joinError')); return; }
  ckCode = code;
@@ -1812,6 +1897,7 @@ async function joinByCode(code){
  startGamePoll('checkers', code, ckRefreshState);
  } else if(gameType === 'backgammon'){
  const res = await api('/api/bg_join', {uid: getUid(), code});
+ if(typeof dkSeq!=='undefined' && dkSeq!==joinSeq) return;
  if(res===null){ showRetry(t('error'), ()=>joinByCode(code)); return; }
  if(!res || !res.ok){ setStatus(t('joinError')); return; }
  bgCode = code;
@@ -1819,6 +1905,16 @@ async function joinByCode(code){
  $('actions').innerHTML = '';
  bgShowGame(res.state);
  startGamePoll('backgammon', code, bgRefreshState);
+ } else if(gameType === 'durak'){
+ const res = await api('/api/durak_join', {code});
+ if(typeof dkSeq!=='undefined' && dkSeq!==joinSeq) return;
+ if(res===null){ showRetry(t('error'), ()=>joinByCode(code)); return; }
+ if(!res || !res.ok){ setStatus(t('joinError')); return; }
+ dkCode = code;
+ localStorage.setItem('dk_game', code);
+ $('actions').innerHTML = '';
+ dkShowGame(res.state);
+ startGamePoll('durak', code, dkRefreshState);
  }
 }
 
@@ -1919,6 +2015,8 @@ let _stripPhotoWaitTimer=null, _ckBotOpening=false, _bgBotOpening=false;
 let rematchPending=false;
 
 function showMainMenu(){
+ // Invalidate in-flight Durak requests when leaving the game screen.
+ try{ if(typeof dkSeq!=='undefined') dkSeq++; if(typeof dkPendingResult!=='undefined') dkPendingResult=null; }catch(e){}
  hideAllGameAreas();
  document.querySelectorAll('.overlay').forEach(o=>o.remove()); // clear stray modal if a nav happens while one is open
  closeFirstRollPopup();
@@ -1936,6 +2034,7 @@ function showMainMenu(){
  bgCode=null;bgState=null;
  const sbOpp=$('sbOppHistory'); if(sbOpp) sbOpp.innerHTML='';
  bgCode=null;bgState=null;
+ dkCode=null;dkState=null;
  stopAllPolls();
  // Note: saved game codes (sb_game/pd_game/ck_game) are intentionally
  // NOT cleared here anymore — quitting a game only minimizes it, so it must
@@ -1972,6 +2071,10 @@ function showMainMenu(){
  <img src="/static/backgammon-icon.svg" class="card-icon" alt="">
  <div class="name" style="color:var(--bg-accent)">${t('backgammon')}</div>
  </div>
+ <div class="game-card" ${AR} aria-label="${t('durak')}" onclick="showDurak()" style="margin-bottom:8px">
+ <img src="/static/durak-icon.svg" class="card-icon" alt="">
+ <div class="name" style="color:var(--durak-accent)">${t('durak')}</div>
+ </div>
  <div class="game-card game-card-wide" ${AR} aria-label="${t('joinTitle')}" onclick="universalJoinGame()" style="margin-bottom:8px">
  <img src="/static/mode-join.svg" class="card-icon" alt="">
  <div class="name" style="color:var(--accent-primary)">${t('joinTitle')}</div>
@@ -1997,6 +2100,8 @@ function showHelp(){
  body=t('rulesPokerDice');
  } else if(game==='checkers'){
  body=t('rulesCheckers');
+ } else if(game==='durak'){
+ body=t('rulesDurak');
  } else {
  body=t('rulesBackgammon');
  }
@@ -2021,8 +2126,8 @@ function showHelp(){
 }
 
 // ---- Player stats (winrate + recent match history) -------------------------
-const STATS_GAME_LABEL = {sea_battle:'seaBattle', poker_dice:'pdTitle', checkers:'checkers', backgammon:'backgammon'};
-const STATS_GAME_ICON = {sea_battle:'', poker_dice:'', checkers:'', backgammon:''};
+const STATS_GAME_LABEL = {sea_battle:'seaBattle', poker_dice:'pdTitle', checkers:'checkers', backgammon:'backgammon', durak:'durak'};
+const STATS_GAME_ICON = {sea_battle:'', poker_dice:'', checkers:'', backgammon:'', durak:'🃏'};
 const STATS_RESULT_LABEL = {win:'statsResWin', loss:'statsResLoss', draw:'statsResDraw'};
 
 async function showStats(){
@@ -2414,6 +2519,10 @@ async function fetchActiveGames(offset=0){
  var badge=g.my_turn?'<span class="badge playing"> '+t('bgYourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
  html+='<div class="active-game-row" onclick="resumeBg(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
  }
+ else if(g.type==='durak'){
+ var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
+ html+='<div class="active-game-row" onclick="resumeDk(\''+g.code+'\')"><div class="info"><span class="label">🃏</span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
+ }
  }
  if(offset>0) html+=`<button class="btn outline" onclick="fetchActiveGames(${Math.max(0,offset-25)})">${{ru:'Назад',uk:'Назад',en:'Previous'}[lang]}</button>`;
  if(offset+res.games.length<res.total) html+=`<button class="btn outline" onclick="fetchActiveGames(${offset+25})">${{ru:'Далее',uk:'Далі',en:'Next'}[lang]}</button>`;
@@ -2435,9 +2544,33 @@ async function confirmAbandonGame(type, code){
  else if(type==='sea_battle') endpoint='/api/surrender';
  else if(type==='checkers') endpoint='/api/checkers_surrender';
  else if(type==='backgammon') endpoint='/api/bg_surrender';
+ else if(type==='durak') endpoint='/api/durak_surrender';
  if(!endpoint) return;
- const key = type==='poker_dice'?'pd_game':type==='sea_battle'?'sb_game':type==='checkers'?'ck_game':'bg_game';
- const res=await api(endpoint, {uid:getUid(), code:code});
+ const key = type==='poker_dice'?'pd_game':type==='sea_battle'?'sb_game':type==='checkers'?'ck_game':type==='durak'?'dk_game':'bg_game';
+ const body={uid:getUid(), code:code};
+ if(type==='durak'){
+ // Never use a global dkState here: the active-games bar works after the
+ // Durak screen was minimised, and may show several different codes.
+ for(let attempt=0;attempt<2;attempt++){
+ const fresh=await api('/api/durak_state',{code});
+ if(!fresh || !fresh.ok || !fresh.state){
+ if(fresh===null){ showRetry(t('error'),()=>confirmAbandonGame(type,code)); return; }
+ setStatus(t('joinError')); return;
+ }
+ body.revision=fresh.state.revision;
+ const durakRes=await api(endpoint, body);
+ if(durakRes && durakRes.ok){
+ if(localStorage.getItem(key)===code) localStorage.removeItem(key);
+ fetchActiveGames();
+ return;
+ }
+ if(durakRes && durakRes.error==='stale_revision' && attempt===0) continue;
+ setStatus(durakRes && durakRes.error ? durakRes.error : t('error'));
+ return;
+ }
+ return;
+ }
+ const res=await api(endpoint, body);
  if(!res || !res.ok){showRetry(t('error'),()=>confirmAbandonGame(type,code));return;}
  if(localStorage.getItem(key)===code) localStorage.removeItem(key);
  fetchActiveGames();

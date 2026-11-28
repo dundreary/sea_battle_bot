@@ -16,6 +16,7 @@ from game import (
 from poker_dice import PokerDiceGame as PDGame
 from checkers import CheckersGame, BLACK, opponent, get_legal_moves, has_pieces
 from backgammon import BackgammonGame as BGGame
+from durak import DurakGame, PHASE_FINISHED, PHASE_WAITING
 from checkers_ai import get_ai_move
 from persist import save, flush, MAX_AGE
 from auth import validate_init_data, issue_session, validate_session
@@ -41,6 +42,7 @@ sb = REGISTRIES["sea_battle"]
 pd = REGISTRIES["poker_dice"]
 ck = REGISTRIES["checkers"]
 bg = REGISTRIES["backgammon"]
+dk = REGISTRIES["durak"]
 
 games = sb.games
 player_games = sb.player_games
@@ -50,6 +52,8 @@ pd_games = pd.games
 pd_player_games = pd.player_games
 bg_games = bg.games
 bg_player_games = bg.player_games
+durak_games = dk.games
+durak_player_games = dk.player_games
 
 # Guards all shared in-memory game dictionaries. The HTTP server thread and
 # the bot's asyncio thread both access these, so mutations must be serialized to
@@ -101,6 +105,14 @@ def _sweep_finished_games(now=None):
         ]
         for code in stale:
             _evict_game(code, games, player_games)
+        stale_durak = [
+            code for code, game in durak_games.items()
+            if getattr(game, "phase", None) in ("finished", "cancelled")
+            and (getattr(game, "finished_at", 0) or getattr(game, "created_at", 0)) <= cut
+        ]
+        for code in stale_durak:
+            _evict_game(code, durak_games, durak_player_games)
+        stale = stale + stale_durak
     if stale:
         save()
 
@@ -119,10 +131,16 @@ def _maybe_sweep_finished_games():
     return True
 
 
-def generate_unique_code(gen_fn: Callable[[], str], existing: Dict[str, Any]) -> str:
-    """Return a code produced by ``gen_fn`` that is not already a key in ``existing``."""
+def generate_unique_code(gen_fn: Callable[[], str], existing) -> str:
+    """Return a code not present in ``existing`` (one dict or a list of dicts).
+
+    Codes are resolved globally, so a new game must not collide with any other
+    game type's registry.
+    """
+    dicts = list(existing) if isinstance(existing, (list, tuple)) else [existing]
+    dicts.extend([games, pd_games, checkers_games, bg_games, durak_games])
     code = gen_fn()
-    while code in existing:
+    while any(code in d for d in dicts):
         code = gen_fn()
     return code
 
@@ -167,6 +185,15 @@ def _record_match_stats(game_type, game):
         if game.winner is None:
             return
         p1_result = "win" if game.winner == game.player1_id else "loss"
+    elif game_type == "durak":
+        if game.draw:
+            p1_result = "draw"
+        elif game.winner == 1:
+            p1_result = "win"
+        elif game.winner == 2:
+            p1_result = "loss"
+        else:
+            return
     else:
         return
     _stats.record_match(game_type, game.code, game.player1_id, game.player2_id, game.solo, p1_result)
@@ -827,6 +854,7 @@ def _handle_message_opponent(data, uid, code):
         "poker_dice": pd_games,
         "checkers": checkers_games,
         "backgammon": bg_games,
+        "durak": durak_games,
     }
     games_dict = game_sets.get(game_type)
     if games_dict is None:
@@ -836,7 +864,9 @@ def _handle_message_opponent(data, uid, code):
         return err
     if uid not in (game.player1_id, game.player2_id):
         return {"error": "not_in_game"}
-    if game.solo or game.phase != "playing":
+    if game.solo or game.phase in (PHASE_WAITING, PHASE_FINISHED):
+        return {"error": "message_unavailable"}
+    if game_type != "durak" and game.phase != "playing":
         return {"error": "message_unavailable"}
 
     message = data.get("message", "")
@@ -1138,7 +1168,7 @@ def _handle_pd_state(data, uid, code):
 
 
 def _add_active_game(games_list, gtype, code, game, my_turn):
-    if game.phase == 'finished':
+    if game.phase in ('finished', 'cancelled'):
         return
     games_list.append({
         'type': gtype,
@@ -1178,6 +1208,13 @@ def _handle_active_games(data, uid, code):
         if color is not None:
             _add_active_game(games_list, 'backgammon', bg_code, g, g.turn == color)
 
+    for dk_code, g in durak_games.items():
+        if g.phase == PHASE_FINISHED:
+            continue
+        pnum = g._member(uid)
+        if pnum is not None:
+            _add_active_game(games_list, 'durak', dk_code, g, g.is_action_player(pnum))
+
     try:
         offset = max(0, int(data.get('offset', 0)))
     except (TypeError, ValueError):
@@ -1214,6 +1251,8 @@ def _handle_resolve_code(data, uid, code):
         return {"ok": True, "game": "checkers", "code": c}
     if c in bg_games:
         return {"ok": True, "game": "backgammon", "code": c}
+    if c in durak_games:
+        return {"ok": True, "game": "durak", "code": c}
     return {"ok": False, "error": "not_found"}
 
 
@@ -1711,6 +1750,197 @@ def _handle_bg_surrender(data, uid, code):
     )
 
 
+# ---- Durak handlers -------------------------------------------------------
+# Test seam: inject a deterministic RNG for reproducible deals.
+_durak_rng_factory = None
+
+
+def _get_durak_game(code, uid):
+    """Look up a Durak game and verify the caller is one of its players.
+
+    ``_get_game`` only checks that the code exists; for Durak every mutating
+    route must also reject outsiders.
+    """
+    game = durak_games.get(code)
+    if game is None:
+        return None, None, {"error": "not_found"}
+    pnum = game._member(uid)
+    if pnum is None:
+        return None, None, {"error": "not_in_game"}
+    return game, pnum, None
+
+
+def _check_durak_revision(data, game):
+    revision = data.get("revision")
+    if type(revision) is not int or revision != game.revision:
+        return {"error": "stale_revision"}
+    return None
+
+
+def _durak_result(game, pnum, extra=None):
+    result = {
+        "ok": True,
+        "state": game.get_state(pnum),
+        "needs_bot_turn": bool(game.solo and game._needs_bot(2)),
+    }
+    if extra:
+        result.update(extra)
+    return result
+
+
+def _durak_after_action(game, uid, code, pnum):
+    """Shared finish/evict/notify/save tail for every Durak mutation."""
+    pending = []
+    if game.phase == PHASE_FINISHED:
+        if not getattr(game, "_durak_stats_recorded", False):
+            _record_match_stats("durak", game)
+            game._durak_stats_recorded = True
+        pending = _notify_opponent(
+            game, uid, "🃏 Игра в Дураке окончена.", "durak_finished", force=True)
+    elif not game.solo and game.is_action_player(3 - pnum):
+        pending = _notify_opponent(
+            game, uid, "🃏 Ваш ход в Дураке.", f"durak_turn:{game.revision}")
+    _mark_active(game, uid)
+    save()
+    return pending
+
+
+def _handle_durak_new_solo(data, uid, code):
+    all_codes = [durak_games, games, pd_games, checkers_games, bg_games]
+    c = generate_unique_code(DurakGame.generate_code, all_codes)
+    try:
+        difficulty = int(data.get("difficulty", DEFAULT_DIFFICULTY))
+    except (TypeError, ValueError):
+        difficulty = DEFAULT_DIFFICULTY
+    rng = _durak_rng_factory() if _durak_rng_factory else None
+    game = DurakGame(c, uid, solo=True, difficulty=difficulty, rng=rng)
+    game.start(uid)
+    result = _register_new_game(durak_games, durak_player_games, game, game.get_state(1))
+    result["needs_bot_turn"] = bool(game.solo and game._needs_bot(2))
+    return result
+
+
+def _handle_durak_new_multi(data, uid, code):
+    all_codes = [durak_games, games, pd_games, checkers_games, bg_games]
+    c = generate_unique_code(DurakGame.generate_code, all_codes)
+    rng = _durak_rng_factory() if _durak_rng_factory else None
+    game = DurakGame(c, uid, rng=rng)
+    return _register_new_game(durak_games, durak_player_games, game, game.get_state(1))
+
+
+def _handle_durak_join(data, uid, code):
+    game = durak_games.get(code)
+    if game is None:
+        return {"error": "not_found"}
+    if game.player1_id == uid:
+        return {"error": "cannot_join_own_game"}
+    if game.player2_id is not None:
+        return {"error": "full"}
+    game.player2_id = uid
+    durak_player_games[str(uid)] = code
+    state = game.start(uid)
+    _mark_active(game, uid)
+    save()
+    pending = _notify_opponent(
+        game, uid, "🃏 Друг подключился. Игра в Дурака начинается!", "durak_join", force=True)
+    return _durak_result(game, 2), pending
+
+
+def _handle_durak_state(data, uid, code):
+    game, pnum, err = _get_durak_game(code, uid)
+    if err:
+        return err
+    _mark_active(game, uid)
+    state = game.get_state(pnum)
+    state["needs_bot_turn"] = bool(game.solo and game._needs_bot(2))
+    state["messages"] = _pop_in_game_messages(game, uid)
+    return {"ok": True, "state": state}
+
+
+def _durak_action(data, uid, code, apply):
+    game, pnum, err = _get_durak_game(code, uid)
+    if err:
+        return err
+    rev_err = _check_durak_revision(data, game)
+    if rev_err:
+        return rev_err
+    state = apply(game, uid, pnum, data)
+    if state is None:
+        return {"error": "invalid_move"}
+    pending = _durak_after_action(game, uid, code, pnum)
+    return _durak_result(game, pnum), pending
+
+
+def _handle_durak_attack(data, uid, code):
+    def apply(g, u, p, d):
+        try:
+            card_id = int(d.get("card_id"))
+        except (TypeError, ValueError):
+            return None
+        return g.attack(u, card_id)
+    return _durak_action(data, uid, code, apply)
+
+
+def _handle_durak_defend(data, uid, code):
+    def apply(g, u, p, d):
+        try:
+            attack_id, card_id = int(d.get("attack_id")), int(d.get("card_id"))
+        except (TypeError, ValueError):
+            return None
+        return g.defend(u, attack_id, card_id)
+    return _durak_action(data, uid, code, apply)
+
+
+def _handle_durak_take(data, uid, code):
+    return _durak_action(data, uid, code, lambda g, u, p, d: g.take(u))
+
+
+def _handle_durak_end_attack(data, uid, code):
+    return _durak_action(data, uid, code, lambda g, u, p, d: g.end_attack(u))
+
+
+def _handle_durak_bot_turn(data, uid, code):
+    game, pnum, err = _get_durak_game(code, uid)
+    if err:
+        return err
+    if not game.solo:
+        return {"error": "not_solo"}
+    rev_err = _check_durak_revision(data, game)
+    if rev_err:
+        return rev_err
+    state = game.bot_turn()
+    if state is None:
+        return {"error": "invalid_move"}
+    pending = _durak_after_action(game, uid, code, pnum)
+    return _durak_result(game, pnum), pending
+
+
+def _handle_durak_surrender(data, uid, code):
+    game, pnum, err = _get_durak_game(code, uid)
+    if err:
+        return err
+    rev_err = _check_durak_revision(data, game)
+    if rev_err:
+        return rev_err
+    was_waiting = game.phase == PHASE_WAITING
+    state = game.surrender(uid)
+    if state is None:
+        return {"error": "invalid_surrender"}
+    if was_waiting:
+        # Cancelled before anyone joined: no winner, no stats, no notification.
+        _evict_game(code, durak_games, durak_player_games)
+        flush()
+        return {"ok": True, "state": state, "cancelled": True}, []
+    if not getattr(game, "_durak_stats_recorded", False):
+        _record_match_stats("durak", game)
+        game._durak_stats_recorded = True
+    pending = _notify_opponent(
+        game, uid, "🃏 Соперник сдался в Дураке.", "durak_surrender", force=True)
+    _mark_active(game, uid)
+    flush()
+    return {"ok": True, "state": state, "needs_bot_turn": False}, pending
+
+
 _HANDLERS = {
     "/api/new_solo": _handle_new_solo,
     "/api/new_multi": _handle_new_multi,
@@ -1763,6 +1993,16 @@ _HANDLERS = {
     "/api/bg_move": _handle_bg_move,
     "/api/bg_bot_turn": _handle_bg_bot_turn,
     "/api/bg_surrender": _handle_bg_surrender,
+    "/api/durak_new_solo": _handle_durak_new_solo,
+    "/api/durak_new_multi": _handle_durak_new_multi,
+    "/api/durak_join": _handle_durak_join,
+    "/api/durak_state": _handle_durak_state,
+    "/api/durak_attack": _handle_durak_attack,
+    "/api/durak_defend": _handle_durak_defend,
+    "/api/durak_take": _handle_durak_take,
+    "/api/durak_end_attack": _handle_durak_end_attack,
+    "/api/durak_bot_turn": _handle_durak_bot_turn,
+    "/api/durak_surrender": _handle_durak_surrender,
 }
 
 NOTIFY_PATHS = {
@@ -1770,6 +2010,9 @@ NOTIFY_PATHS = {
     "/api/pd_join", "/api/pd_roll_first", "/api/pd_score", "/api/pd_surrender",
     "/api/checkers_join", "/api/checkers_roll_first", "/api/checkers_move", "/api/checkers_surrender",
     "/api/bg_join", "/api/bg_roll_first", "/api/bg_move", "/api/bg_surrender",
+    "/api/durak_join", "/api/durak_attack", "/api/durak_defend",
+    "/api/durak_take", "/api/durak_end_attack", "/api/durak_bot_turn",
+    "/api/durak_surrender",
 }
 
 # Endpoints whose expensive part is a CPU-bound AI search that can take up to

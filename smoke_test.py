@@ -1369,3 +1369,72 @@ if _p4_failures:
     )
 
 print("\nALL SMOKE TESTS PASSED")
+
+
+print("\n# durak — integration source checks:")
+_durak_html = open("static/index.html").read()
+_durak_main = open("main.py").read()
+_durak_api_src = open("api.py").read()
+_durak_persist = open("persist.py").read()
+_durak_stats = open("stats.py").read()
+_durak_bot = open("bot.py").read()
+_durak_registry = open("registry.py").read()
+check('/static/durak.js?v=__ASSET_VERSION__' in _durak_html and 'id="dkArea"' in _durak_html,
+      "index.html loads durak.js and defines dkArea")
+check('"durak.js"' in _durak_main, "main.py cache-busts durak.js")
+check('showDurak()' in _common_src and 'resumeDk(' in _common_src,
+      "common.js menu and resume hooks for Durak")
+check('/api/durak_join' in _common_src and '/api/durak_surrender' in _common_src,
+      "common.js routes join/surrender for Durak")
+check('durak:' in _common_src and 'rulesDurak:' in _common_src,
+      "Durak translations exist in common.js")
+check(css_content.count("--durak-accent:") == 4,
+      "--durak-accent declared in all 4 palette blocks")
+for route in ("/api/durak_new_solo", "/api/durak_new_multi", "/api/durak_join",
+              "/api/durak_state", "/api/durak_attack", "/api/durak_defend",
+              "/api/durak_take", "/api/durak_end_attack", "/api/durak_bot_turn",
+              "/api/durak_surrender"):
+    check(f'"{route}":' in _durak_api_src, f"api.py registers {route}")
+check('"durak": GameRegistry()' in _durak_registry,
+      "registry.py owns a durak game registry")
+check("durak_games" in _durak_persist and "durak_player_games" in _durak_persist,
+      "persist.py saves and restores durak games")
+check('"durak"' in _durak_stats and '"durak": {"wins": 0' in _durak_stats,
+      "stats.py tracks durak results")
+check(_durak_bot.count("Дурак") + _durak_bot.count("Durak") == 3,
+      "bot.py welcome text lists Durak in ru/uk/en")
+import os as _durak_os
+check(_durak_os.path.isfile("static/durak-icon.svg") and _durak_os.path.isfile("static/durak.js"),
+      "Durak icon and JS module exist")
+_dk_js = open("static/durak.js").read()
+check("function dkValid(code, seq)" in _dk_js and _dk_js.count("dkValid(code,seq)") >= 4,
+      "durak.js guards stale responses with dkValid")
+check("dkSeq++" in _dk_js and _dk_js.count("dkSeq++") >= 4,
+      "durak.js invalidates pending navigation on every start/minimize")
+check("dkCardHtml(pair.defense)" in _dk_js,
+      "durak.js renders both attack and defense cards")
+check("function dkFinish" in _dk_js and "stopGamePoll('durak')" in _dk_js,
+      "durak.js stops polling and centralises finished state")
+check("/api/durak_state',{code}" in _common_src and "/api/durak_surrender" in _common_src,
+      "common.js fetches fresh revision before Durak surrender from active games")
+check(_common_src.count("dkSeq++") >= 2,
+      "common.js invalidates Durak requests on menu/join navigation")
+check("function dkMaybeShowResult" in _dk_js and "dkPendingResult" in _dk_js,
+      "durak.js queues the finish result until overlays close")
+check(_dk_js.count("res.state.revision < dkState.revision") >= 2,
+      "durak.js drops out-of-order responses with older revision")
+check(_common_src.count("dkStale:") == 3,
+      "stale-state message exists in ru/uk/en")
+check("code:dkCode, seq:dkSeq" in _dk_js and "dkValid(pending.code,pending.seq)" in _dk_js,
+      "durak.js finish queue is bound to code/seq")
+check("showIncomingMessages(st.messages)" in _dk_js,
+      "durak.js delivers poll messages before dedup")
+check(_common_src.count("dkSeq!==joinSeq") >= 5,
+      "joinByCode checks navigation generation after every await")
+check("['H','D'].indexOf(c.suit)>=0?'red':'black'" in _dk_js,
+      "durak.js hand cards get red/black suit classes")
+_dk_api_src2 = open("api.py").read()
+check("was_waiting = game.phase == PHASE_WAITING" in _dk_api_src2 and '"cancelled": True' in _dk_api_src2,
+      "waiting Durak surrender cancels without stats")
+check('"cancelled"' in open("durak.py").read(),
+      "durak.py has an explicit cancelled phase")

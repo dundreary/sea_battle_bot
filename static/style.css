@@ -32,6 +32,7 @@
  --pd-accent: #ffa726;
  --ck-accent: #e6c26a;
  --bg-accent: #c9a76d;
+ --durak-accent: #c9a2ff;
 }
 
 :root.palette-ocean {
@@ -60,6 +61,7 @@
  --pd-accent: #ffa726;
  --ck-accent: #e6c26a;
  --bg-accent: #c9a76d;
+ --durak-accent: #c9a2ff;
 }
 
 :root.palette-forest {
@@ -91,6 +93,7 @@
   --pd-accent: #ffb74d;
   --ck-accent: #e0c88a;
   --bg-accent: #d4b87d;
+  --durak-accent: #d4b8ff;
 }
 
 
@@ -123,6 +126,7 @@
  --pd-accent: #ffab46;
  --ck-accent: #f0d9b5;
  --bg-accent: #e8d2a8;
+ --durak-accent: #e2c27a;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 :focus-visible{outline:2px solid var(--accent-primary);outline-offset:2px}
@@ -712,3 +716,52 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .stats-skeleton-summary{height:150px}.stats-skeleton-row{height:42px}
 @keyframes statsSkeleton{50%{opacity:.55}}
 @media (prefers-reduced-motion:reduce){.stats-skeleton-summary,.stats-skeleton-row,.cell.highlight{animation:none!important}}
+
+/* ---- Durak ------------------------------------------------------------- */
+#dkArea{padding:8px 0 4px}
+#dkInfo{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--text-secondary);margin-bottom:6px;flex-wrap:wrap}
+#dkInfo b{color:var(--durak-accent)}
+#dkTrump{font-size:13px;color:var(--text-muted);margin-bottom:8px}
+#dkTable{min-height:96px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:6px 0 12px;padding:8px;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-board)}
+.dk-pair{display:flex;align-items:center;gap:6px}
+.dk-pair-marker{color:var(--text-hint);font-size:13px}
+#dkHand{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.dk-card{flex:0 0 auto;width:52px;height:76px;border:1px solid var(--border-color);border-radius:7px;background:linear-gradient(160deg,var(--bg-board-alt),var(--bg-dark));display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Georgia,serif;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer;user-select:none;touch-action:manipulation;transition:transform 120ms var(--ease-out),border-color 120ms ease}
+.dk-card .dk-rank{font-size:22px;line-height:1}
+.dk-card .dk-suit{font-size:18px;line-height:1.2}
+.dk-card.red{color:#e06b6b}
+.dk-card.black{color:#dfe8f2}
+.dk-card.small{width:42px;height:62px;cursor:default}
+.dk-card.small .dk-rank{font-size:18px}
+.dk-card.small .dk-suit{font-size:14px}
+.dk-card.selected{border-color:var(--durak-accent);box-shadow:0 0 0 2px var(--durak-accent);transform:translateY(-4px)}
+.dk-card:disabled{opacity:.45;cursor:not-allowed}
+.dk-pair .dk-card{margin:0}
+#dkActions{margin-top:6px;gap:6px;flex-wrap:wrap}
+.dk-attack{border:0;background:transparent;padding:0;cursor:pointer;border-radius:8px;outline-offset:2px}
+.dk-attack.selected{outline:2px solid var(--durak-accent)}
+.dk-attack .dk-card{cursor:pointer}
+/* Dice and captured checkers share the centre of the backgammon board. */
+.bg-half{gap:44px}
+.bg-bar-summary,.bg-bar-summary:has(.bg-bear-off),.bg-bar-summary.has-checkers{display:flex;position:absolute;inset:auto 0;top:50%;bottom:auto;height:44px;transform:translateY(-50%);align-items:center;justify-content:space-evenly;gap:2px;background:#50382d;z-index:5;pointer-events:none}
+.bg-board-h:has(.bg-bear-off),.bg-board-h:has(.bg-bar-summary.has-checkers){margin-bottom:0}
+.bg-bar-summary:has(.bg-center-dice) .bg-bar-item.empty{display:none}
+.bg-center-dice{display:flex;flex-wrap:nowrap;gap:3px;margin:0;align-items:center;justify-content:center}
+.bg-center-dice .bg-die,.bg-mode .bg-center-dice .bg-die{width:29px;height:29px;font-size:24px;line-height:1;border-radius:5px;box-shadow:0 2px 3px #0006;flex:none}
+.bg-center-dice .bg-die.rolling{animation:bgDiceTumble 1s ease-in-out both}
+.bg-bar-summary .bg-bear-off{min-height:34px;margin:0;padding:0 8px;font-size:12px}
+@keyframes bgDiceTumble{0%{transform:translateY(-7px) rotate(0deg);opacity:.4}30%{transform:translateY(0) rotate(300deg);opacity:1}50%{transform:translateY(0) rotate(300deg)}80%{transform:translateY(-3px) rotate(650deg)}100%{transform:translateY(0) rotate(720deg);opacity:1}}
+@media (prefers-reduced-motion:reduce){.bg-center-dice .bg-die.rolling{animation:none!important}}
+.bg-bar-item{gap:0;white-space:nowrap;padding:4px 3px}
+.bg-bar-item .bg-bar-chip+.bg-bar-chip{margin-left:-5px}
+.bg-bar-overflow{font-size:11px;font-weight:700;color:#fff;margin-left:3px}
+/* Reuse poker dice faces and roll, with more room in the divider. */
+.bg-half{gap:56px}
+.bg-bar-summary,.bg-bar-summary:has(.bg-bear-off),.bg-bar-summary.has-checkers{height:56px}
+.bg-center-dice .pd-dot-die,.bg-mode .bg-center-dice .pd-dot-die{width:clamp(30px,9vw,40px);height:clamp(30px,9vw,40px);background:linear-gradient(135deg,#f8ecd5,#d9bf95);border:1px solid #b8975f;border-radius:9px;box-shadow:0 3px 6px #0006,inset 0 1px 3px #ffffff80}
+.bg-center-dice .pd-dot-die.rolling{animation:pdSpin .45s linear infinite}
+.bg-center-dice .pd-face .dot{width:clamp(5px,1.5vw,7px);height:clamp(5px,1.5vw,7px);background:#50382d}
+.bg-bar-item .bg-bar-chip{width:18px;height:18px}
+.bg-bar-item .bg-bar-chip+.bg-bar-chip{margin-left:-6px}
+@media (prefers-reduced-motion:reduce){.bg-center-dice .pd-dot-die.rolling,.bg-center-dice .pd-dot-die.rolling .pd-faces{animation:none!important}}
+.bg-center-dice .bg-die::after{display:none}

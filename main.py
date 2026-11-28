@@ -37,7 +37,7 @@ ASSET_VERSION = str(int(time.time()))
 # process is running. Requested without it (a stale cached index.html from
 # before this feature existed, or a direct manual hit), they fall back to the
 # old no-cache behaviour so nobody gets stuck on outdated game logic.
-APP_MODULES = {"style.css", "common.js", "poker_dice.js", "checkers.js", "backgammon.js"}
+APP_MODULES = {"style.css", "common.js", "poker_dice.js", "checkers.js", "backgammon.js", "durak.js"}
 
 
 class MainHandler(BaseHTTPRequestHandler):

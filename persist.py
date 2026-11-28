@@ -14,6 +14,7 @@ sb = REGISTRIES["sea_battle"]
 pd = REGISTRIES["poker_dice"]
 ck = REGISTRIES["checkers"]
 bg = REGISTRIES["backgammon"]
+dk = REGISTRIES["durak"]
 
 PERSIST_PATH = os.path.join(os.path.dirname(__file__), 'data', 'persist.json')
 
@@ -56,7 +57,7 @@ def _deserialize_games(data_dict, from_dict_fn, check_age=True):
             if not check_age:
                 games[code] = game
             else:
-                created = getattr(game, 'created_at', 0)
+                created = (getattr(game, 'finished_at', 0) or 0) or getattr(game, 'created_at', 0)
                 if now - created < MAX_AGE or gdata.get('phase') != 'finished':
                     games[code] = game
         except Exception:
@@ -108,6 +109,8 @@ def _dump():
             'poker_dice_player_games': {str(k): v for k, v in pd.player_games.items()},
             'backgammon_games': _serialize_games(bg.games, lambda g: g.to_dict()),
             'backgammon_player_games': {str(k): v for k, v in bg.player_games.items()},
+            'durak_games': _serialize_games(dk.games, lambda g: g.to_dict()),
+            'durak_player_games': {str(k): v for k, v in dk.player_games.items()},
             'stats': stats.to_dict(),
         }
     _write(data)
@@ -136,6 +139,7 @@ def load():
     from checkers import CheckersGame
     from poker_dice import PokerDiceGame
     from backgammon import BackgammonGame
+    from durak import DurakGame
     import stats
 
     data = _read()
@@ -173,5 +177,11 @@ def load():
     bg.player_games.clear()
     bg.player_games.update(data.get('backgammon_player_games', {}))
     _cleanup_stale_player_games(bg.player_games, set(bg.games.keys()))
+
+    dk.games.clear()
+    dk.games.update(_deserialize_games(data.get('durak_games', {}), DurakGame.from_dict))
+    dk.player_games.clear()
+    dk.player_games.update(data.get('durak_player_games', {}))
+    _cleanup_stale_player_games(dk.player_games, set(dk.games.keys()))
 
 
