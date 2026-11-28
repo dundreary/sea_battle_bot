@@ -275,7 +275,7 @@ function bgRenderBoard(st){
  // Alternate the two classic triangle colours, offset between the top and
  // bottom rows so the points interlock in a zig-zag like a real board.
  const dark = ((col + (isTop?0:1)) % 2) === 1;
- pt.className='bg-point'+(isTop?'top':'')+(dark? 'alt':'');
+ pt.className='bg-point'+(isTop?' top':'')+(dark?' alt':'');
  const inner=document.createElement('div');
  inner.className='bg-point-inner';
  const whiteCount = board[idx] > 0 ? board[idx] : 0;
@@ -334,7 +334,7 @@ function bgRenderBoard(st){
 
  // Center bar
  const barCol=document.createElement('div');
- barCol.className='bg-bar-v';
+ barCol.className='bg-bar-v'+(bar[0]||bar[1]?' has-checkers':'');
  if(bar[0]>0||bar[1]>0){
  barCol.innerHTML=`<div class="bg-bar-label">BAR</div>`;
  for(let j=0;j<Math.min(bar[0],5);j++){
@@ -384,10 +384,29 @@ function bgRenderBoard(st){
  wrap.appendChild(leftHalf);
  wrap.appendChild(barCol);
  wrap.appendChild(rightHalf);
- wrap.appendChild(offCol);
+ const barSummary=document.createElement('div');
+ barSummary.className='bg-bar-summary';
+ barSummary.textContent=`●  Бар ${bar[1]}     ·     Бар ${bar[0]}  ○`;
+ if(bgSelected!==null && moveMap[bgSelected] && moveMap[bgSelected].has(-1)){
+ const bearOff=document.createElement('button');
+ bearOff.className='bg-bear-off';
+ bearOff.textContent=t('bgBearOff');
+ bearOff.onclick=()=>bgDoMove(bgSelected,-1);
+ barSummary.replaceChildren(bearOff);
+ }
+ wrap.appendChild(barSummary);
 
  cont.innerHTML='';
- cont.appendChild(wrap);
+ const labels={ru:['Соперник','Вы','Снято'],uk:['Суперник','Ви','Знято'],en:['Opponent','You','Off']}[lang] || ['Opponent','You','Off'];
+ const myIndex=st.my_color===-1?1:0;
+ const playerRow=(name,count)=>{
+ const row=document.createElement('div');
+ row.className='bg-player-row';
+ const label=document.createElement('span'); label.textContent=name;
+ const score=document.createElement('span'); score.textContent=labels[2]+' '+count;
+ row.append(label,score); return row;
+ };
+ cont.append(playerRow('● '+labels[0],off[1-myIndex]||0),wrap,playerRow('○ '+labels[1],off[myIndex]||0));
  cont.onclick=()=>{
  if(bgSelected!==null){
  bgSelected=null;
