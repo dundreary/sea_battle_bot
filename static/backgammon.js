@@ -121,12 +121,11 @@ async function bgRefreshState(){
  }
 }
 
-async function bgUndoFirstRoll(){
- const res=await api('/api/bg_undo_first_roll',{code:bgCode});
- if(res===null){ showRetry(t('error'), ()=>bgUndoFirstRoll()); return; }
+async function bgUndoMove(){
+ const res=await api('/api/bg_undo_move',{code:bgCode});
+ if(res===null){ showRetry(t('error'), ()=>bgUndoMove()); return; }
  if(!res||!res.ok){ setStatus(res && res.error ? res.error : t('error')); return; }
  _lastBGSig=null;
- if(_rollAckShown) _rollAckShown[bgCode]=false;
  bgShowGame(res.state);
 }
 
@@ -164,7 +163,7 @@ async function bgShowGame(st, keepSelection=false){
  el.className='btn-col';
  // Opening toss now renders in the modal popup; surrender stays reachable
  // outside it. The popup re-renders idempotently on each poll.
- showFirstRollPopup(st, 'bgRollFirst', 'bgRerollFirst', { solo: st.solo, code: bgCode, undoFn: 'bgUndoFirstRoll', proceedFn: () => { _lastBGSig = null; bgRefreshState(); } });
+ showFirstRollPopup(st, 'bgRollFirst', 'bgRerollFirst', { solo: st.solo, code: bgCode, proceedFn: () => { _lastBGSig = null; bgRefreshState(); } });
  const _ov = document.getElementById('firstRollPopupOverlay'); if(_ov) _ov.classList.add('bg-roll-popup');
  el.innerHTML = `<button class="btn outline" onclick="bgSurrender()">${st.solo ? t('quit') : t('surrender')}</button>`;
  return;
@@ -511,6 +510,9 @@ function bgRenderActions(st){
  const el=$('bgActions');
  el.className='btn-col';
  let html='';
+ if(st.can_undo_move){
+ html+=`<button class="btn outline" onclick="bgUndoMove()">${t('bgUndoMove')}</button>`;
+ }
  if(st.phase==='playing'&& !st.solo && !st.opponent_joined){
  setStatus({ru:'Ожидание друга...',uk:'Очікування друга...',en:'Waiting for opponent...'}[lang],'');
  html+=`<div class="btn-row"><button class="btn primary" onclick="shareBgGame()">${t('inviteFriend')}</button></div>`;

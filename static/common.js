@@ -195,7 +195,7 @@ const LANG = {
  durakCodeHint: 'Отправь код другу, чтобы он подключился',
  durakInvite: 'Пригласить друга',
  dkStale: 'Состояние изменилось, обновляем…',
- bgUndoFirst: 'Вернуть первый кубик',
+ bgUndoMove: 'Вернуть ход',
  durakHintAttack: 'Ваш ход: выберите карту для атаки',
  durakHintThrow: 'Соперник взял карты — можно подбросить карты того же достоинства или закончить атаку',
  durakHintDefend: 'Выберите карту соперника, затем свою карту для отбоя, либо возьмите карты',
@@ -407,7 +407,7 @@ const LANG = {
  durakCodeHint: 'Надішли код другові, щоб він підключився',
  durakInvite: 'Запросити друга',
  dkStale: 'Стан змінився, оновлюємо…',
- bgUndoFirst: 'Повернути перший кубик',
+ bgUndoMove: 'Повернути хід',
  durakHintAttack: 'Ваш хід: виберіть карту для атаки',
  durakHintThrow: 'Суперник взяв карти — можна підкинути карти такої самої гідності або закінчити атаку',
  durakHintDefend: 'Виберіть карту суперника, потім свою карту для відбою, або візьміть карти',
@@ -619,7 +619,7 @@ const LANG = {
  durakCodeHint: 'Send the code to a friend to join',
  durakInvite: 'Invite a friend',
  dkStale: 'State changed, refreshing…',
- bgUndoFirst: 'Undo first die',
+ bgUndoMove: 'Undo move',
  durakHintAttack: 'Your move: choose a card to attack',
  durakHintThrow: 'Opponent took the cards — throw matching ranks or end the attack',
  durakHintDefend: 'Pick an attack card, then your card to beat it, or take the cards',
@@ -1261,9 +1261,6 @@ else {
   // pointless tap.
   const won = st.my_roll > st.opp_roll;
   footSlot = `<div class="roll-result ${won?'roll-win':'roll-lose'}">${won ? t('rollYouFirst') : t('rollOppFirst')}</div>`;
-  if(st.can_undo_first_roll && o.undoFn){
-   footSlot += `<button class="btn-link" style="margin-top:6px;font-size:12px" onclick="window['${o.undoFn}']()">${t('bgUndoFirst')}</button>`;
-  }
   }
 
  return `<div class="roll-stage">
@@ -1326,11 +1323,10 @@ function showFirstRollPopup(st, rollFn, rerollFn, opts){
  }
  _rollPopupCode = code;
  _rollPopupProceed = proceedFn;
- const undoFn = typeof opts.undoFn === 'string' ? opts.undoFn : null;
- const popupSignature=JSON.stringify([code,st.my_roll,st.opp_roll,solo,rollFn,rerollFn,st.can_undo_first_roll,undoFn]);
+ const popupSignature=JSON.stringify([code,st.my_roll,st.opp_roll,solo,rollFn,rerollFn]);
  if(_rollPopupEl._signature===popupSignature) return;
  _rollPopupEl._signature=popupSignature;
- _rollPopupEl.innerHTML = `<div class="modal roll-popup">${_rollPopupInner(st, rollFn, rerollFn, {solo, code, undoFn})}</div>`;
+ _rollPopupEl.innerHTML = `<div class="modal roll-popup">${_rollPopupInner(st, rollFn, rerollFn, {solo, code})}</div>`;
 
  // Focus the primary action for keyboard users.
  const focusBtn = _rollPopupEl.querySelector('#rollBtn, #closeRollBtn');
@@ -1376,7 +1372,7 @@ function showFirstRollPopup(st, rollFn, rerollFn, opts){
  // itself. The timer is armed once per (code, decisive-resolution) and is NOT
  // cleared by re-entrant polling renders (only on a code change), so it always
  // fires even if refreshState re-enters this popup several times beforehand.
- if(decisive && proceedFn && !st.can_undo_first_roll && !_rollProceedScheduled){
+ if(decisive && proceedFn && !_rollProceedScheduled){
  _rollProceedScheduled = true;
  _rollProceedTimer = setTimeout(()=>{
  _rollProceedScheduled = false;

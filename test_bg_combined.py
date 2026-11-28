@@ -37,3 +37,16 @@ class FirstRollUndo(unittest.TestCase):
   self.assertEqual(g.first_roll,{1:None,2:None})
   self.assertEqual(g.turn,WHITE)
   self.assertFalse(g.get_state(1)['can_undo_first_roll'])
+
+class UndoMove(unittest.TestCase):
+ def test_undo_last_move(self):
+  g=BackgammonGame('UNDO02',1,2)
+  g.board=[0]*24; g.head_black=0; g.board[10]=1; g.turn=WHITE; g.dice=[4,1]; g.used_dice=0
+  before=list(g.board)
+  self.assertIsNotNone(g.move(1,10,15))
+  self.assertNotEqual(g.board,before)
+  self.assertTrue(g.get_state(1)['can_undo_move'])
+  g.undo_move(1)
+  self.assertEqual(g.board,before)
+  self.assertFalse(g.get_state(1)['can_undo_move'])
+  self.assertIsNone(g.undo_move(1))

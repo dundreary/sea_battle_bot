@@ -371,6 +371,9 @@ class BackgammonGame(BaseGame):
         self.opening_roll_done = False
         self.first_roll_swapped = False
         self.opening_moves_made = False
+        # One-step undo of the human player's last move.
+        self.undo_snapshot: Optional[Dict[str, Any]] = None
+        self.undo_uid: Optional[int] = None
 
     def _record_visual_event(self, kind, move=None):
         self.visual_seq += 1
@@ -428,6 +431,42 @@ class BackgammonGame(BaseGame):
                 self.last_roller = self.turn
                 self._record_visual_event('roll')
         return res
+
+    def _snapshot_move(self) -> Dict[str, Any]:
+        return {
+            'board': list(self.board), 'head_black': self.head_black,
+            'bar': list(self.bar), 'off': list(self.off),
+            'dice': list(self.dice), 'used_dice': self.used_dice,
+            'turn': self.turn, 'head_first_roll': self.head_first_roll,
+            'head_moves': self.head_moves, 'opened_players': list(self.opened_players),
+            'last_move': list(self.last_move) if self.last_move else None,
+            'last_roll': list(self.last_roll), 'last_roller': self.last_roller,
+            'visual_events': list(self.visual_events), 'visual_seq': self.visual_seq,
+        }
+
+    def undo_move(self, uid: int) -> Optional[Dict]:
+        """Restore the board to just before this player's last move."""
+        if self.phase != 'playing' or self.undo_uid != uid or not self.undo_snapshot:
+            return None
+        snap = self.undo_snapshot
+        self.board = list(snap['board'])
+        self.head_black = snap['head_black']
+        self.bar = list(snap['bar'])
+        self.off = list(snap['off'])
+        self.dice = list(snap['dice'])
+        self.used_dice = snap['used_dice']
+        self.turn = snap['turn']
+        self.head_first_roll = snap['head_first_roll']
+        self.head_moves = snap['head_moves']
+        self.opened_players = list(snap['opened_players'])
+        self.last_move = snap['last_move']
+        self.last_roll = list(snap['last_roll'])
+        self.last_roller = snap['last_roller']
+        self.visual_events = list(snap['visual_events'])
+        self.visual_seq = snap['visual_seq']
+        self.undo_snapshot = None
+        self.undo_uid = None
+        return self.get_state(uid)
 
     def undo_first_roll(self, uid: int) -> Optional[Dict]:
         """Roll back the opening dice before the first checker is moved."""
@@ -575,6 +614,7 @@ class BackgammonGame(BaseGame):
         if not self.dice:
             return None
 
+        before = self._snapshot_move()
         self._skip_blocked_dice()
         if self.used_dice >= len(self.dice):
             self._finish_turn(run_bot=True)
@@ -597,6 +637,8 @@ class BackgammonGame(BaseGame):
         if not ok:
             return None
 
+        self.undo_snapshot = before
+        self.undo_uid = uid
         self._auto_pass()
 
         if self.used_dice >= len(self.dice):
@@ -698,6 +740,8 @@ class BackgammonGame(BaseGame):
     def _bot_play(self):
         if self.phase != 'playing' or self.turn != BLACK:
             return
+        self.undo_snapshot = None
+        self.undo_uid = None
         if not self.dice:
             self.dice = roll_dice()
         self.used_dice = 0
@@ -773,6 +817,8 @@ class BackgammonGame(BaseGame):
             'visual_events': list(self.visual_events),
             'can_undo_first_roll': bool(self.opening_roll_done and not self.opening_moves_made
                                         and self.phase == 'playing'),
+            'can_undo_move': bool(self.undo_snapshot and self.undo_uid == uid
+                                  and self.phase == 'playing'),
             'legal_moves': [[list(m) for m in [[f, t]]] for f, t in moves_for_current],
             'my_roll': self.first_roll.get(self.player_num(uid)),
             'opp_roll': (self.first_roll.get(3 - self.player_num(uid))
@@ -805,6 +851,8 @@ class BackgammonGame(BaseGame):
             'opening_roll_done': self.opening_roll_done,
             'first_roll_swapped': self.first_roll_swapped,
             'opening_moves_made': self.opening_moves_made,
+            'undo_snapshot': self.undo_snapshot,
+            'undo_uid': self.undo_uid,
             'first_roll': self.first_roll_dict(),
             'head_first_roll': self.head_first_roll,
             'head_moves': self.head_moves,
@@ -840,6 +888,8 @@ class BackgammonGame(BaseGame):
         game.opening_roll_done = data.get('opening_roll_done', False)
         game.first_roll_swapped = data.get('first_roll_swapped', False)
         game.opening_moves_made = data.get('opening_moves_made', False)
+        game.undo_snapshot = data.get('undo_snapshot')
+        game.undo_uid = data.get('undo_uid')
         game.head_first_roll = data.get('head_first_roll', True)
         game.head_moves = data.get('head_moves', 0)
         game.opened_players = data.get('opened_players', [])

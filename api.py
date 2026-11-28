@@ -1689,6 +1689,20 @@ def _handle_bg_undo_first_roll(data, uid, code):
     return {"ok": True, "state": state}, pending
 
 
+def _handle_bg_undo_move(data, uid, code):
+    game, err = _get_game(bg_games, code, uid)
+    if err:
+        return err
+    if game.player_color(uid) is None:
+        return {"error": "not_in_game"}
+    state = game.undo_move(uid)
+    if state is None:
+        return {"error": "cannot_undo_move"}
+    _mark_active(game, uid)
+    save()
+    return {"ok": True, "state": state}, []
+
+
 def _handle_bg_state(data, uid, code):
     return _state_game(bg_games, code, uid, lambda g, u: g.get_state(u))
 
@@ -2005,6 +2019,7 @@ _HANDLERS = {
     "/api/bg_roll_first": _handle_bg_roll_first,
     "/api/bg_reroll_first": _handle_bg_reroll_first,
     "/api/bg_undo_first_roll": _handle_bg_undo_first_roll,
+    "/api/bg_undo_move": _handle_bg_undo_move,
     "/api/bg_state": _handle_bg_state,
     "/api/bg_roll": _handle_bg_roll,
     "/api/bg_move": _handle_bg_move,

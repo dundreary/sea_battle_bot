@@ -1445,10 +1445,12 @@ check("function handleStartParam" in _common_src and "start_param" in _common_sr
       "common.js auto-joins a game from the Mini App start parameter")
 check('"/api/bg_undo_first_roll"' in _dk_api_src2,
       "api.py registers the backgammon first-die undo route")
-check("function bgUndoFirstRoll" in open("static/backgammon.js").read(),
-      "backgammon.js exposes first-die undo action")
+check("function bgUndoMove" in open("static/backgammon.js").read(),
+      "backgammon.js exposes last-move undo action")
+check('"/api/bg_undo_move"' in _dk_api_src2,
+      "api.py registers the backgammon last-move undo route")
 check("legalIds.has(c.id)" in _dk_js and "dkHint" in _dk_js,
       "durak.js highlights playable cards and shows phase hints")
 _roll_src = _common_src[_common_src.find('function showFirstRollPopup'):_common_src.find('function closeFirstRollPopup')]
-check(_roll_src.index('const undoFn') < _roll_src.index('const popupSignature'),
-      "showFirstRollPopup declares undoFn before using it in the signature")
+check("if(decisive && proceedFn && !_rollProceedScheduled)" in _roll_src,
+      "opening roll auto-advances into the game")
