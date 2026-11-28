@@ -1477,3 +1477,12 @@ check('if(st.can_undo_move){' in _arrow_frag,
       "undo arrow renders outside the bear-off selection branch")
 check('if game.solo:' in open("api.py").read().split('def _handle_durak_join')[1].split('def ')[0],
       "durak join rejects solo games")
+_zoom_idx = _durak_html.find('<meta name="viewport"')
+check('maximum-scale=1' in _durak_html[_zoom_idx:_zoom_idx+240]
+      and 'user-scalable=no' in _durak_html[_zoom_idx:_zoom_idx+240],
+      "page zoom is disabled in the viewport meta")
+check('ЗУМ ЗАПРЕЩЁН' in _durak_html,
+      "viewport meta carries an explicit zoom-forbidden comment")
+check('id="dkStats"' in _durak_html and '#dkTable{height:150px' in css_content
+      and '#dkHand{height:64px' in css_content,
+      "Durak v2 uses fixed 150px table, 64px hand and always-visible stats")

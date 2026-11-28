@@ -162,7 +162,7 @@ function dkRender(st){
  const mine = st.phase==='waiting' ? t('durakWaiting') :
    (st.my_turn ? t('durakYourTurn') : t('durakOpponentTurn'));
  $('dkInfo').innerHTML = `<span><b>${t('durak')}</b> · ${st.code}</span><span>${role} · ${mine}</span>`;
- $('dkTrump').innerHTML = `${t('durakTrump')}: ${st.trump_card ? dkCardHtml(st.trump_card,true) : '—'} &nbsp; ${t('durakDeck')}: ${st.deck_count} &nbsp; ${t('durakCardsLeft')}: ${st.opponent_count}`;
+ $('dkStats').innerHTML = `<span>${t('durakDeck')}: <b>${st.deck_count}</b></span><span>${t('durakCardsLeft')}: <b>${st.opponent_count}</b></span><span>${t('durakTrump')}: ${st.trump_card ? dkCardHtml(st.trump_card,true) : '—'}</span>`;
  let hint='';
  if(st.phase==='waiting') hint=t('durakCodeHint');
  else if(st.phase==='finished') hint='';
