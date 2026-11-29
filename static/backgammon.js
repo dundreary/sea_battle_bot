@@ -5,6 +5,7 @@ let _lastBGSig=null;
 let _bgRefreshing=false;
 let _bgLastDiceSig='';
 let _bgEventCode=null, _bgEventCursor=null, _bgPlaying=false, _bgPendingState=null;
+let _bgDieTimers=[];
 
 const BG_CHECKER_COLORS = {1:'white',[-1]:'black'};
 
@@ -113,7 +114,7 @@ async function bgRefreshState(){
  if(!bgCode)return;
  const st=res.state;
  if(st.messages && st.messages.length){ showIncomingMessages(st.messages); st.messages=[]; }
- const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_events]);
+ const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_seq]);
  if(sig===_lastBGSig) return;
  _lastBGSig = sig;
  bgShowGame(res.state);
@@ -125,7 +126,7 @@ async function bgRefreshState(){
 async function bgUndoMove(){
  const res=await api('/api/bg_undo_move',{uid:getUid(),code:bgCode});
  if(res===null){ showRetry(t('error'), ()=>bgUndoMove()); return; }
- if(!res||!res.ok){ setStatus(res && res.error ? res.error : t('error')); return; }
+ if(!res||!res.ok){ setStatus(apiErrorMessage(res && res.error)); return; }
  _lastBGSig=null;
  bgShowGame(res.state);
 }
@@ -176,7 +177,10 @@ async function bgShowGame(st, keepSelection=false){
  }else{
   const unseen=events.filter(e=>e.id>_bgEventCursor);
   if(unseen.length)_bgEventCursor=unseen[unseen.length-1].id;
-  const opponentEvents=unseen.filter(e=>e.actor!==st.my_color);
+  // Polling can accumulate a complete turn while the client was backgrounded.
+  // Replay only the most recent four events and keep the total pause under
+  // roughly one second so stale history cannot block the current board.
+  const opponentEvents=unseen.filter(e=>e.actor!==st.my_color).slice(-4);
   if(opponentEvents.length){
    _bgPlaying=true;
    const code=bgCode;
@@ -190,7 +194,7 @@ async function bgShowGame(st, keepSelection=false){
      if(event.kind==='roll') _bgLastDiceSig=(event.dice||[]).join(',');
      $('bgActions').innerHTML='';
      setStatus({ru:'Ход соперника…',uk:'Хід суперника…',en:'Opponent’s turn…'}[lang],'');
-     await _aiDelay(event.kind==='roll'?1100:650);
+     await _aiDelay(event.kind==='roll'?350:250);
     }
    }finally{_bgPlaying=false;}
    if(bgCode!==code){const next=_bgPendingState;_bgPendingState=null;if(next && next.code===bgCode) bgShowGame(next);return;}
@@ -232,6 +236,8 @@ async function bgShowGame(st, keepSelection=false){
 }
 
 function bgRenderBoard(st){
+ for(const timer of _bgDieTimers)clearTimeout(timer);
+ _bgDieTimers=[];
  const cont=$('bgBoard');
  cont.innerHTML='';
  const board=st.board;
@@ -276,14 +282,6 @@ function bgRenderBoard(st){
  ch.setAttribute('aria-label', color===1?t('bgWhiteChecker'):t('bgBlackChecker'));
  if(bgSelected===idx){ ch.classList.add('bg-selected'); }
  if(aiCells.has(idx)){ ch.classList.add('ai-move'); }
- if(myTurn && bgSelected===null && moveMap[idx]){
- ch.style.cursor='pointer';
- ch.onclick=(e)=>{e.stopPropagation();bgSelectSource(idx);};
- }
- if(bgSelected===idx && moveMap[idx] && moveMap[idx].has(-1)){
- ch.style.cursor='pointer';
- ch.onclick=(e)=>{e.stopPropagation();bgDoMove(bgSelected,-1);};
- }
  stack.appendChild(ch);
  }
  if(count>MAX_VIS){
@@ -307,6 +305,7 @@ function bgRenderBoard(st){
  // bottom rows so the points interlock in a zig-zag like a real board.
  const dark = ((col + (isTop?0:1)) % 2) === 1;
  pt.className='bg-point'+(isTop?' top':'')+(dark?' alt':'');
+ pt.dataset.bgPoint=String(idx);
  const inner=document.createElement('div');
  inner.className='bg-point-inner';
  const whiteCount = board[idx] > 0 ? board[idx] : 0;
@@ -326,31 +325,17 @@ function bgRenderBoard(st){
  inner.appendChild(makeStack(blackCount, -1, idx, isTop));
  }
  pt.appendChild(inner);
- // Select a source by tapping anywhere on a movable point.
- if(myTurn && bgSelected===null && moveMap[idx]){
- pt.style.cursor='pointer';
- const sel=document.createElement('div');
- sel.style.cssText='position:absolute;inset:0;z-index:1';
- sel.onclick=(e)=>{e.stopPropagation();bgSelectSource(idx);};
- sel.setAttribute('role','button');
- sel.tabIndex=0;
- sel.setAttribute('aria-label', t('bgPointSelect', idx+1));
- sel.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bgSelectSource(idx);}};
- pt.appendChild(sel);
+ // Point nodes stay in place while selecting; the delegated point handler
+ // reads current selection state and the helper below updates only classes.
+ pt.onclick=(e)=>{
+ if(!myTurn)return;
+ if(bgSelected===idx){e.stopPropagation();bgSelectSource(idx);return;}
+ if(bgSelected!==null && bgMoveTargets.includes(idx)){e.stopPropagation();bgDoMove(bgSelected,idx);return;}
+ if(bgSelected===null && st.legal_moves?.some(m=>m[0]===idx)){
+ e.stopPropagation();bgSelectSource(idx);
  }
- // Tap a destination point to move there.
- if(myTurn && bgSelected!==null && bgSelected!==idx && moveMap[bgSelected] && moveMap[bgSelected].has(idx)){
- pt.classList.add('bg-target');
- pt.style.cursor='pointer';
- const hitArea=document.createElement('div');
- hitArea.style.cssText='position:absolute;inset:0;z-index:2';
- hitArea.onclick=(e)=>{e.stopPropagation();bgDoMove(bgSelected,idx);};
- hitArea.setAttribute('role','button');
- hitArea.tabIndex=0;
- hitArea.setAttribute('aria-label', t('bgPointMove', idx+1));
- hitArea.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bgDoMove(bgSelected,idx);}};
- pt.appendChild(hitArea);
- }
+ };
+ pt.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pt.click();}};
  row.appendChild(pt);
  col++;
  }
@@ -379,15 +364,7 @@ function bgRenderBoard(st){
  if(off[0]>0||off[1]>0){
  offCol.innerHTML=`<div> ${off[0]}</div><div> ${off[1]}</div>`;
  }
- if(bgSelected!==null && moveMap[bgSelected] && moveMap[bgSelected].has(-1)){
- offCol.classList.add('bg-target');
- offCol.style.cursor='pointer';
- offCol.onclick=(e)=>{e.stopPropagation();bgDoMove(bgSelected,-1);};
- offCol.setAttribute('role','button');
- offCol.tabIndex=0;
- offCol.setAttribute('aria-label', t('bgBearOff'));
- offCol.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bgDoMove(bgSelected,-1);}};
- }
+ offCol.dataset.bgOff='1';
 
  wrap.appendChild(leftHalf);
  wrap.appendChild(barCol);
@@ -428,7 +405,7 @@ function bgRenderBoard(st){
   if(faces) faces.style.transform='translateY(-'+((displayDice[i]-1)*100/6)+'%)';
   die.setAttribute('role','img');
   die.setAttribute('aria-label',({ru:'Кость',uk:'Кістка',en:'Die'}[lang]||'Die')+': '+displayDice[i]);
-  if(animate)setTimeout(()=>die.classList.remove('rolling'),950);
+  if(animate)_bgDieTimers.push(setTimeout(()=>die.classList.remove('rolling'),950));
   diceDiv.appendChild(die);
  }
  if(!st._displayDice)_bgLastDiceSig=signature;
@@ -443,14 +420,13 @@ function bgRenderBoard(st){
  undo.onclick=(e)=>{e.stopPropagation();bgUndoMove();};
  barSummary.appendChild(undo);
  }
- if(bgSelected!==null && moveMap[bgSelected] && moveMap[bgSelected].has(-1)){
  const bearOff=document.createElement('button');
  bearOff.className='bg-bear-off';
  bearOff.textContent={ru:'Снять',uk:'Зняти',en:'Bear off'}[lang];
  bearOff.setAttribute('aria-label',t('bgBearOff'));
+ bearOff.style.display='none';
  bearOff.onclick=(e)=>{e.stopPropagation();bgDoMove(bgSelected,-1);};
  barSummary.appendChild(bearOff);
- }
  wrap.appendChild(barSummary);
 
  cont.innerHTML='';
@@ -475,10 +451,41 @@ function bgRenderBoard(st){
  if(bgSelected!==null){
  bgSelected=null;
  bgMoveTargets=[];
- bgShowGame(bgState);
+ bgUpdateSelectionVisuals(bgState);
  setStatus({ru:'Нажми на шашку',uk:'Натисни на шашку',en:'Tap a checker to move'}[lang],'battle');
  }
  };
+ bgUpdateSelectionVisuals(st);
+}
+
+function bgUpdateSelectionVisuals(st=bgState){
+ const cont=$('bgBoard');
+ if(!cont||!st)return;
+ const legal=st.legal_moves||[];
+ for(const point of cont.querySelectorAll('.bg-point[data-bg-point]')){
+  const idx=Number(point.dataset.bgPoint);
+  const source=!!st.my_turn&&bgSelected===null&&legal.some(m=>m[0]===idx);
+  const target=!!st.my_turn&&bgSelected!==null&&bgMoveTargets.includes(idx);
+  point.classList.toggle('bg-target',target);
+  point.style.cursor=(source||target)?'pointer':'';
+  for(const checker of point.querySelectorAll('.bg-checker')) checker.classList.toggle('bg-selected',bgSelected===idx);
+  if(source||target){
+   point.setAttribute('role','button');point.tabIndex=0;
+   point.setAttribute('aria-label',source?t('bgPointSelect',idx+1):t('bgPointMove',idx+1));
+  }else{
+   point.removeAttribute('role');point.removeAttribute('tabindex');point.removeAttribute('aria-label');
+  }
+ }
+ const offCol=cont.querySelector('.bg-off-col');
+ const canBearOff=!!st.my_turn&&bgSelected!==null&&bgMoveTargets.includes(-1);
+ if(offCol){
+  offCol.classList.toggle('bg-target',canBearOff);offCol.style.cursor=canBearOff?'pointer':'';
+  if(canBearOff){offCol.setAttribute('role','button');offCol.tabIndex=0;offCol.setAttribute('aria-label',t('bgBearOff'));offCol.onclick=e=>{e.stopPropagation();bgDoMove(bgSelected,-1);};offCol.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bgDoMove(bgSelected,-1);}};}
+  else{offCol.removeAttribute('role');offCol.removeAttribute('tabindex');offCol.removeAttribute('aria-label');offCol.onclick=null;offCol.onkeydown=null;}
+ }
+ const bearOff=cont.querySelector('.bg-bear-off');
+ if(bearOff)bearOff.style.display=canBearOff?'':'none';
+ for(const item of cont.querySelectorAll('.bg-bar-item')) item.classList.toggle('selected',bgSelected===-1&&item.tagName==='BUTTON');
 }
 
 function bgRenderDice(st){
@@ -556,7 +563,7 @@ async function bgSelectSource(idx){
  if(bgSelected===idx){
  bgSelected=null;
  bgMoveTargets=[];
- bgShowGame(bgState);
+ bgUpdateSelectionVisuals(bgState);
  setStatus({ru:'Нажми на шашку',uk:'Натисни на шашку',en:'Tap a checker to move'}[lang],'battle');
  return;
  }
@@ -569,8 +576,8 @@ async function bgSelectSource(idx){
  }
  }
  }
- // Re-render with visual feedback, preserving the current selection
- bgShowGame(bgState, true);
+ // Keep point/checker nodes stable and only toggle selection state.
+ bgUpdateSelectionVisuals(bgState);
  setStatus(''+(bgMoveTargets.length ? {ru:'Выбери пункт назначения',uk:'Обери пункт призначення',en:'Choose destination'}[lang] : {ru:'Нет ходов этой шашкой',uk:'Немає ходів цією шашкою',en:'No moves for this checker'}[lang]),'battle');
 }
 

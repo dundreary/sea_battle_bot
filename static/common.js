@@ -68,6 +68,9 @@ const LANG = {
  shareCopied: 'Код скопирован, отправь другу',
  copyCode: 'Нажми, чтобы скопировать код',
  settings: 'Настройки',
+ helpLabel: 'Справка',
+ stripLockLabel: 'Разблокировать режим',
+ stripUnlockedLabel: 'Режим разблокирован',
  theme: 'Тема',
  language: 'Язык',
  sound: 'Звук',
@@ -182,6 +185,8 @@ const LANG = {
  durak: 'Дурак',
  durakAttack: 'Атаковать',
  durakDefend: 'Отбиться',
+ durakCardAvailable: 'доступна для хода',
+ invalidPhase: 'Сейчас это действие недоступно',
  durakTake: 'Взять карты',
  durakEnd: 'Закончить атаку',
  durakTrump: 'Козырь',
@@ -280,6 +285,9 @@ const LANG = {
  shareCopied: 'Код скопійовано, надішли другу',
  copyCode: 'Натисни, щоб скопіювати код',
  settings: 'Налаштування',
+ helpLabel: 'Довідка',
+ stripLockLabel: 'Розблокувати режим',
+ stripUnlockedLabel: 'Режим розблоковано',
  theme: 'Тема',
  language: 'Мова',
  sound: 'Звук',
@@ -394,6 +402,8 @@ const LANG = {
  durak: 'Дурак',
  durakAttack: 'Атакувати',
  durakDefend: 'Відбитися',
+ durakCardAvailable: 'доступна для ходу',
+ invalidPhase: 'Зараз ця дія недоступна',
  durakTake: 'Взяти карти',
  durakEnd: 'Закінчити атаку',
  durakTrump: 'Козир',
@@ -492,6 +502,9 @@ const LANG = {
  shareCopied: 'Code copied, send to friend',
  copyCode: 'Tap to copy code',
  settings: 'Settings',
+ helpLabel: 'Help',
+ stripLockLabel: 'Unlock mode',
+ stripUnlockedLabel: 'Mode unlocked',
  theme: 'Theme',
  language: 'Language',
  sound: 'Sound',
@@ -606,6 +619,8 @@ const LANG = {
  durak: 'Durak',
  durakAttack: 'Attack',
  durakDefend: 'Defend',
+ durakCardAvailable: 'available to play',
+ invalidPhase: 'This action is not available right now',
  durakTake: 'Take cards',
  durakEnd: 'End attack',
  durakTrump: 'Trump',
@@ -641,20 +656,32 @@ const API = window.location.origin;
 let state = null, uid = null, gameCode = null, lang = 'ru';
 let botUsername = '';
 
-function $(id){return document.getElementById(id)}
+const _elementCache=new Map();
+function $(id){
+ let element=_elementCache.get(id);
+ if(element?.isConnected)return element;
+ element=document.getElementById(id);
+ if(element)_elementCache.set(id,element);
+ else _elementCache.delete(id);
+ return element;
+}
 
 function hideAllGameAreas(){
- $('ownBoardWrap').classList.add('hidden');
- $('oppBoardWrap').classList.add('hidden');
- $('pdArea').style.display='none';
- $('ckArea').style.display='none';
- $('bgArea').style.display='none';
- const _dkArea=$('dkArea'); if(_dkArea) _dkArea.style.display='none';
- const _sh=$('shipHint'); if(_sh) _sh.innerHTML='';
+ const own=$('ownBoardWrap'); if(own && !own.classList.contains('hidden')) own.classList.add('hidden');
+ const opp=$('oppBoardWrap'); if(opp && !opp.classList.contains('hidden')) opp.classList.add('hidden');
+ for(const id of ['pdArea','ckArea','bgArea','dkArea']){
+  const area=$(id); if(area && area.style.display!=='none') area.style.display='none';
+ }
+ const _sh=$('shipHint'); if(_sh && _sh.innerHTML) _sh.innerHTML='';
  // The backgammon board bleeds .main's side padding to use the full phone
  // width (see .main.bg-mode in style.css). Any other screen taking over
  // must drop that class, or its own content would inherit the wider layout.
- const _app=$('app'); if(_app) _app.classList.remove('bg-mode');
+ const _app=$('app'); if(_app && _app.classList.contains('bg-mode')) _app.classList.remove('bg-mode');
+}
+
+function ensureStatusFirst(){
+ const app=$('app'),status=$('status');
+ if(app&&status&&app.firstChild!==status)app.insertBefore(status,app.firstChild);
 }
 
 let _snd=localStorage.getItem('sb_snd')!=='0',_vibe=localStorage.getItem('sb_vibe')!=='0';
@@ -662,11 +689,22 @@ const preferenceKeys=['sb_theme','sb_lang','sb_snd','sb_vibe','sb_name'];
 const initialPreferences=Object.fromEntries(preferenceKeys.map(k=>[k,localStorage.getItem(k)]));
 let initializingPreferences=true;
 const changedPreferences=new Set();
+let _sbNameCloudTimer=null;
 function savePreference(key,value){
  localStorage.setItem(key,value);
  if(initializingPreferences)return;
  changedPreferences.add(key);
- try{window.Telegram?.WebApp?.CloudStorage?.setItem(key,value,()=>{});}catch(e){}
+ if(key==='sb_name'){
+  if(_sbNameCloudTimer)clearTimeout(_sbNameCloudTimer);
+  _sbNameCloudTimer=setTimeout(()=>{_sbNameCloudTimer=null;_writeCloudPreference(key,value);},350);
+  return;
+ }
+ _writeCloudPreference(key,value);
+}
+function _writeCloudPreference(key,value){try{window.Telegram?.WebApp?.CloudStorage?.setItem(key,value,()=>{});}catch(e){}}
+function flushPlayerNamePreference(){
+ if(_sbNameCloudTimer){clearTimeout(_sbNameCloudTimer);_sbNameCloudTimer=null;}
+ _writeCloudPreference('sb_name',playerName);
 }
 let _actx=null;
 function actx(){if(!_actx)_actx=new(window.AudioContext||window.webkitAudioContext)();return _actx}
@@ -682,7 +720,18 @@ function sfxLose(){tone(400,0.2,'sine',0.08);setTimeout(()=>tone(300,0.2,'sine',
 function sfxChime(){tone(1000,0.25,'sine',0.12);haptic('medium')}
 function sfxClick(){tone(600,0.02,'sine',0.04);haptic('light')}
 function sfxTick(){tone(1200,0.04,'sine',0.06)}
-function sfxRoll(){if(!_snd)return;for(let i=0;i<8;i++){const delay=i*70;setTimeout(()=>tone(800+Math.random()*400,0.03,'square',0.04),delay)}}
+function sfxRoll(){
+ if(!_snd)return;
+ try{
+  const c=actx(),start=c.currentTime;
+  for(let i=0;i<8;i++){
+   const at=start+i*0.07,o=c.createOscillator(),g=c.createGain();
+   o.type='square';o.frequency.setValueAtTime(800+Math.random()*400,at);
+   g.gain.setValueAtTime(0.04,at);g.gain.exponentialRampToValueAtTime(0.001,at+0.03);
+   o.connect(g).connect(c.destination);o.start(at);o.stop(at+0.03);
+  }
+ }catch(e){}
+}
 
 // ---- AI "thinking" + reveal UX ------------------------------------------------
 // In solo games the AI move is computed on the server and returned together with
@@ -691,13 +740,24 @@ function sfxRoll(){if(!_snd)return;for(let i=0;i<8;i++){const delay=i*70;setTime
 // (the dice it threw, the pieces it moved / dice it kept). These helpers are
 // also reused to surface an opponent's action the moment a poll delivers it.
 function _aiDelay(ms){ return new Promise(r => setTimeout(r, ms)); }
+let _revealBanner=null,_revealTimer=null,_revealRemoveTimer=null;
 function showRevealBanner(html){
- const b = document.createElement('div');
+ const b = _revealBanner && _revealBanner.isConnected ? _revealBanner : document.createElement('div');
+ if(_revealTimer) clearTimeout(_revealTimer);
+ if(_revealRemoveTimer) clearTimeout(_revealRemoveTimer);
  b.className = 'ai-reveal-banner';
  b.innerHTML = html;
- document.body.appendChild(b);
+ if(!b.isConnected) document.body.appendChild(b);
+ _revealBanner=b;
  requestAnimationFrame(() => b.classList.add('show'));
- setTimeout(() => { b.classList.remove('show'); setTimeout(() => b.remove(), 400); }, 2400);
+ _revealTimer=setTimeout(() => {
+  _revealTimer=null;
+  b.classList.remove('show');
+  _revealRemoveTimer=setTimeout(() => {
+   _revealRemoveTimer=null;
+   if(_revealBanner===b){b.remove();_revealBanner=null;}
+  },400);
+ },2400);
 }
 
 // Small, non-blocking "AI is thinking" overlay for games that compute the bot's
@@ -812,7 +872,7 @@ function showSettings(){
  </div>
  <div class="sett-name-row">
  <label for="nameInput" class="sett-sec" style="padding:0"> ${t('playerName')||'Ваше имя'}</label>
- <input id="nameInput" class="sett-input" maxlength="24" value="${getPlayerName().replace(/"/g,'&quot;')}" oninput="savePlayerName(this.value)" placeholder="${t('playerNamePlaceholder')||'Введите имя'}" />
+ <input id="nameInput" class="sett-input" maxlength="24" value="${getPlayerName().replace(/"/g,'&quot;')}" oninput="savePlayerName(this.value)" onblur="flushPlayerNamePreference()" placeholder="${t('playerNamePlaceholder')||'Введите имя'}" />
  </div>
  <button class="btn outline settings-close">${t('close')}</button>
  </div>`;
@@ -851,16 +911,29 @@ function t(key, ...args){
  return s;
 }
 
+function apiErrorMessage(error){
+ if(error==='invalid_phase') return t('invalidPhase');
+ return error || t('error');
+}
+
 function setLang(l){
  if(!['ru','uk','en'].includes(l)) l='ru';
  lang = l;
+ document.documentElement.lang = l;
  try{if(!initializingPreferences)savePreference('sb_lang', l)}catch(e){}
  document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === l));
  applyLang();
  if(state) updateUI();
 }
 
+function syncTopControlLabels(){
+ const labels=[['statsBtn','statsMenu'],['settingsBtn','settings'],['helpBtn','helpLabel']];
+ labels.forEach(([id,key])=>{const b=$(id);if(b){b.title=t(key);b.setAttribute('aria-label',t(key));}});
+ const lock=$('stripLockBtn');if(lock){const key=stripUnlocked?'stripUnlockedLabel':'stripLockLabel';lock.title=t(key);lock.setAttribute('aria-label',t(key));}
+}
+
 function applyLang(){
+ syncTopControlLabels();
  $('lblOwn').textContent = t('ownBoard');
  $('lblOpp').textContent = t('oppBoard');
  if((currentScreen==='stats' || (currentScreen==='settings' && $('settingsOverlay')?._previousScreen==='stats')) && _lastStats){document.title=t('statsTitle');setStatus(t('statsTitle'));renderStats(_lastStats);}
@@ -893,10 +966,15 @@ function initTG(){
  }
  }catch(e){}
 }
+// Telegram's SDK loads independently of the app bundle. If it finishes later,
+// initialize the WebApp bridge then; the normal startup call below handles the
+// case where the SDK was already available.
+window.__sbTelegramSdkReady=()=>initTG();
+window.__sbTelegramSdkFailed=()=>initTG();
 // Browsers (and especially Telegram's WebView) suspend the AudioContext until
 // a user gesture occurs. Resume it once, on the first pointer interaction, so
 // SFX are not silently dropped after a navigation/refresh.
-document.addEventListener('pointerdown', function(){ try{ const a=actx(); if(a&&a.resume) a.resume(); }catch(e){} }, {once:true});
+document.addEventListener('pointerdown', function(){ if(!_snd)return; try{ const a=actx(); if(a&&a.resume) a.resume(); }catch(e){} }, {once:true});
 function getUid(){
  if(uid)return uid;
  try{uid=window.Telegram.WebApp.initDataUnsafe?.user?.id||localStorage.getItem('sb_uid')||Date.now()}catch(e){uid=localStorage.getItem('sb_uid')||Date.now()}
@@ -914,17 +992,20 @@ function showIncomingMessages(messages){
  const text=gameMessageQueue.shift();
  const o=document.createElement('div');
  o.className='overlay game-message-overlay';
+ o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',t('message'));
  const modal=document.createElement('div');
  modal.className='modal';
  const title=document.createElement('h2'); title.textContent=''+t('message');
  const body=document.createElement('p'); body.style.whiteSpace='pre-wrap'; body.textContent=text;
- const close=document.createElement('button'); close.className='btn primary'; close.style.width='100%'; close.textContent='OK';
+ const close=document.createElement('button'); close.className='btn primary'; close.style.width='100%'; close.textContent=t('ok');
  close.onclick=()=>{o.remove();showIncomingMessages([])};
- modal.append(title,body,close); o.appendChild(modal); document.body.appendChild(o);
+ modal.append(title,body,close); o.appendChild(modal); document.body.appendChild(o); close.focus();
 }
 
 // ---- In-app confirm/prompt (replace native browser dialogs) ----------------
 function confirmDialog(title, message, onYes, yesLabel, noLabel){
+ const returnFocus=document.activeElement;
+ const close=()=>{o.remove();if(returnFocus && returnFocus.isConnected)returnFocus.focus();};
  yesLabel = yesLabel || t('ok');
  noLabel = noLabel || t('cancel');
  const o=document.createElement('div'); o.className='overlay';
@@ -935,11 +1016,11 @@ function confirmDialog(title, message, onYes, yesLabel, noLabel){
  document.body.appendChild(o);
  const yesBtn=o.querySelector('#cdYes');
  const noBtn=o.querySelector('#cdNo');
- yesBtn.onclick=()=>{ o.remove(); onYes(); };
- noBtn.onclick=()=>{ o.remove(); };
+ yesBtn.onclick=()=>{ close(); onYes(); };
+ noBtn.onclick=close;
  yesBtn.focus();
  o.addEventListener('keydown',(e)=>{
- if(e.key==='Escape'){ e.preventDefault(); o.remove(); return; }
+ if(e.key==='Escape'){ e.preventDefault(); close(); return; }
  if(e.key==='Tab'){
  const f=[yesBtn,noBtn], first=f[0], last=f[f.length-1];
  if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
@@ -965,6 +1046,7 @@ function handleAuthFailed(){
 }
 
 function promptDialog(title, placeholder, onDone, maxLength=64){
+ const returnFocus=document.activeElement;
  const o=document.createElement('div'); o.className='overlay';
  o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',title);
  o.innerHTML=`<div class="modal"><h2>${title}</h2>
@@ -977,18 +1059,38 @@ function promptDialog(title, placeholder, onDone, maxLength=64){
  const okBtn=o.querySelector('#pdOk');
  const noBtn=o.querySelector('#pdNo');
  inp.focus();
- const done=()=>{ const v=inp.value.trim(); o.remove(); if(v) onDone(v); };
+ const close=()=>{o.remove();if(returnFocus && returnFocus.isConnected)returnFocus.focus();};
+ const done=()=>{ const v=inp.value.trim(); close(); if(v) onDone(v); };
  okBtn.onclick=done;
- noBtn.onclick=()=>{ o.remove(); };
+ noBtn.onclick=close;
  inp.addEventListener('keydown',e=>{ if(e.key==='Enter') done(); });
  o.addEventListener('keydown',(e)=>{
- if(e.key==='Escape'){ e.preventDefault(); o.remove(); return; }
+ if(e.key==='Escape'){ e.preventDefault(); close(); return; }
  if(e.key==='Tab'){
  const f=[inp,okBtn,noBtn], first=f[0], last=f[f.length-1];
  if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
  else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
  }
  });
+}
+
+function wireModalDialog(overlay, label, returnFocus=document.activeElement){
+ overlay.setAttribute('role','dialog');
+ overlay.setAttribute('aria-modal','true');
+ overlay.setAttribute('aria-label',label);
+ const focusable=()=>Array.from(overlay.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),[tabindex]:not([tabindex="-1"])'));
+ const close=()=>{overlay.remove();if(returnFocus && returnFocus.isConnected)returnFocus.focus();};
+ overlay.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();close();return;}
+  if(e.key==='Tab'){
+   const nodes=focusable();
+   if(!nodes.length){e.preventDefault();overlay.focus();return;}
+   if(e.shiftKey && document.activeElement===nodes[0]){e.preventDefault();nodes[nodes.length-1].focus();}
+   else if(!e.shiftKey && document.activeElement===nodes[nodes.length-1]){e.preventDefault();nodes[0].focus();}
+  }
+ });
+ const first=focusable()[0];
+ if(first)first.focus();else{overlay.tabIndex=-1;overlay.focus();}
 }
 
 // Retry helper for network failures after api()'s internal retry has been
@@ -1007,24 +1109,25 @@ function minimizeTitle(){ return {ru:'Игра сохранится',uk:'Гру 
 
 let _sbAuthFired=false; let _sbRateLimitedAt=0;
 function reportAuthFailure(){if(!_sbAuthFired){_sbAuthFired=true;handleAuthFailed();}}
-let _session=null, _sessionPromise=null;
+let _session=null, _sessionPromise=null, _sessionInitData=null;
 async function ensureSession(initData){
- if(_session && _session.exp*1000>Date.now()+60000) return _session;
+ if(_session && _session.exp*1000>Date.now()+60000 && initData===_sessionInitData) return _session;
  if(_sessionPromise) return _sessionPromise;
  _sessionPromise=(async()=>{
   const payload=_session?{session_token:_session.token,init_data:initData}:{init_data:initData};
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),8000);
-  let r;
-  try{r=await fetch(API+'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});}
-  finally{clearTimeout(timeout);}
-  const result=await r.json();
+  let result;
+  try{
+   const r=await fetch(API+'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
+   result=await r.json();
+  } finally{clearTimeout(timeout);}
   if(!result.ok){
    if(result.error==='session_expired'||result.error==='auth_failed')reportAuthFailure();
    return {error:result.error||'auth_failed'};
   }
   const next=result.session;
-  if(next && next.exp*1000>Date.now() && (!_session || (next.deadline===_session.deadline && next.exp>=_session.exp))) _session=next;
+  if(next && next.exp*1000>Date.now()) { _session=next; _sessionInitData=initData; }
   if(_session && _session.exp*1000>Date.now()) return _session;
   reportAuthFailure();
   return {error:'session_expired'};
@@ -1032,6 +1135,7 @@ async function ensureSession(initData){
  try{return await _sessionPromise;}finally{_sessionPromise=null;}
 }
 
+const API_RETRY_SAFE=new Set(['/api/state','/api/active_games','/api/stats','/api/bot_info','/api/resolve_code','/api/pd_state','/api/checkers_state','/api/bg_state','/api/durak_state','/api/checkers_hint']);
 async function api(method,data,_isRetry){
  try{
  data = data || {};
@@ -1045,11 +1149,11 @@ async function api(method,data,_isRetry){
  }
  const ctrl = new AbortController();
  const to = setTimeout(()=>ctrl.abort(), 8000);
- let r;
+ let res;
  try{
- r = await fetch(API+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:ctrl.signal});
+ const r = await fetch(API+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:ctrl.signal});
+ res = await r.json();
  } finally { clearTimeout(to); }
- const res = await r.json();
  if(res && (res.error === 'auth_failed'||res.error === 'session_expired')) reportAuthFailure();
  if(res && res.error === 'rate_limited' && (Date.now() - _sbRateLimitedAt > 10000)){
   _sbRateLimitedAt = Date.now();
@@ -1057,17 +1161,17 @@ async function api(method,data,_isRetry){
  }
  return res;
  }catch(e){
- if(!_isRetry){ await new Promise(res=>setTimeout(res,800)); return api(method,data,true); }
+ if(!_isRetry && API_RETRY_SAFE.has(method)){ await new Promise(res=>setTimeout(res,800)); return api(method,data,true); }
  return null;
  }
 }
 
-async function fetchBotInfo(retries=10){
+async function fetchBotInfo(retries=2){
  try {
  const res = await api('/api/bot_info', {});
  if(res && res.ok && res.bot_username){
  botUsername = res.bot_username;
- } else if(retries > 0) {
+ } else if(res === null && retries > 0) {
  await new Promise(r => setTimeout(r, 500));
  return fetchBotInfo(retries - 1);
  }
@@ -1075,7 +1179,7 @@ async function fetchBotInfo(retries=10){
 }
 
 function renderBoard(boardEl,grid,isOpponent,gameOver, shipsData, isStrip){
- boardEl.setAttribute('role','grid');
+ if(boardEl.getAttribute('role')!=='grid')boardEl.setAttribute('role','grid');
  const EMPTY=0,SHIP=1,HIT=2,MISS=3,SUNK=4,DEAD=5,MINE=6,MINE_HIT=7;
  const COLS='ABCDEFGHIJ';
  // Screen-reader labels for each cell, kept in the currently selected UI
@@ -1102,10 +1206,30 @@ function renderBoard(boardEl,grid,isOpponent,gameOver, shipsData, isStrip){
  }
 
  const cells = boardEl.children;
+ let focusCandidate=boardEl.contains(document.activeElement)?document.activeElement:null;
+ if(!focusCandidate){
+  const previousFocus=Array.from(cells).find(cell=>cell.tabIndex===0);
+  if(previousFocus){
+   const previousIndex=+previousFocus.dataset.r*10 + +previousFocus.dataset.c;
+   const previousValue=grid[previousIndex];
+   if(isOpponent&&!gameOver&&(previousValue===EMPTY||previousValue===SHIP))focusCandidate=previousFocus;
+  }
+ }
+ if(focusCandidate){
+  const focusIndex=+focusCandidate.dataset.r*10 + +focusCandidate.dataset.c;
+  if(!isOpponent||gameOver||(grid[focusIndex]!==EMPTY&&grid[focusIndex]!==SHIP))focusCandidate=null;
+ }
  for(let i=0;i<100;i++){
  const cell=cells[i];
  const r=+cell.dataset.r, c=+cell.dataset.c;
  const v=grid[i];
+ const enemyLast=!isOpponent && state && state._lastOppShot &&
+  state._lastOppShot.r===r && state._lastOppShot.c===c;
+ const renderKey=[lang,v,isOpponent?1:0,gameOver?1:0,isStrip?1:0,enemyLast?1:0].join(':');
+ const shootable=isOpponent&&!gameOver&&(v===EMPTY||v===SHIP);
+ const needsFocus=shootable&&!focusCandidate;
+ if(cell._renderKey===renderKey&&!needsFocus)continue;
+ cell._renderKey=renderKey;
  cell.className='cell';
  cell.textContent='';
  let sw=STATE_LABEL.empty;
@@ -1120,18 +1244,33 @@ function renderBoard(boardEl,grid,isOpponent,gameOver, shipsData, isStrip){
  // (bot_shots land on ownBoard), analogous to the Checkers/Backgammon
  // "last move" flashes. Cleared automatically on the next render because
  // we reset className at the top of the loop.
- if(!isOpponent && state && state._lastOppShot && state._lastOppShot.r===r && state._lastOppShot.c===c){
+ if(enemyLast){
  cell.classList.add('enemy-last');
  }
  cell.setAttribute('aria-label', COLS[c]+(r+1)+': '+sw);
- const shootable = isOpponent&&!gameOver&&(v===EMPTY||v===SHIP);
  if(shootable){
  cell.classList.add('shootable');
  cell.setAttribute('role','button');
- cell.tabIndex=0;
+ if(!focusCandidate)focusCandidate=cell;
+ cell.tabIndex=cell===focusCandidate?0:-1;
  if(!cell._wired){
  cell.onclick=()=>handleShot(+cell.dataset.r,+cell.dataset.c);
- cell.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); handleShot(+cell.dataset.r,+cell.dataset.c); } };
+ cell.onkeydown=(e)=>{
+  if(e.key==='Enter'||e.key===' '){ e.preventDefault(); handleShot(+cell.dataset.r,+cell.dataset.c); return; }
+  const delta={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[e.key];
+  if(!delta)return;
+  e.preventDefault();
+  let nr=+cell.dataset.r+delta[0], nc=+cell.dataset.c+delta[1];
+  while(nr>=0&&nr<10&&nc>=0&&nc<10){
+   const target=cells[nr*10+nc];
+   if(target.classList.contains('shootable')){
+    Array.from(cells).forEach(item=>item.tabIndex=item===target?0:-1);
+    target.focus();
+    return;
+   }
+   nr+=delta[0];nc+=delta[1];
+  }
+ };
  cell._wired=true;
  }
  }else{
@@ -1215,9 +1354,19 @@ function _dieSvg(n, extraClass){
 let _rollPopupEl = null;
 let _rollPopupCode = null;
 let _rollPopupProceed = null;
-const _rollPopupClosed = {}; // code -> true once the PvP "waiting" popup closed
-const _rollAutoRerollCount = {}; // code -> auto-reroll attempts so far (cap)
-const _rollPopupIntroDone = {}; // code -> true after first board reveal delay
+function createBoundedCodeMap(limit=32){
+ const values=Object.create(null);
+ return new Proxy(values,{set(target,key,value){
+  if(!Object.prototype.hasOwnProperty.call(target,key)&&Object.keys(target).length>=limit){
+   delete target[Object.keys(target)[0]];
+  }
+  target[key]=value;
+  return true;
+ }});
+}
+const _rollPopupClosed = createBoundedCodeMap(); // code -> true once the PvP "waiting" popup closed
+const _rollAutoRerollCount = createBoundedCodeMap(); // code -> auto-reroll attempts so far (cap)
+const _rollPopupIntroDone = createBoundedCodeMap(); // code -> true after first board reveal delay
 let _rollWaitScheduled = false;
 let _rollWaitTimer = null;
 let _rollRerollScheduled = false;
@@ -1553,7 +1702,7 @@ function updateUI(){
  $('actions').className = 'btn-col';
  $('actions').innerHTML = `<div class="result-notice ${won ? 'win': 'lose'}">${resultTitle}<br><span style="font-size:13px;font-weight:400">${resultDesc}</span></div>`;
  if(!rematchPending) localStorage.removeItem('sb_game');
- $('app').insertBefore($('status'), $('app').firstChild);
+ ensureStatusFirst();
  if(won)showResult('',resultTitle,resultDesc,s.strip,null,null,'win');
  else if(s.my_all_sunk)showResult('',resultTitle,resultDesc,s.strip,null,null,'lose');
  return;
@@ -1563,7 +1712,7 @@ function updateUI(){
  $('header').classList.add('in-game');
  ownEl.classList.remove('my-turn');
  oppEl.classList.remove('my-turn');
- $('app').insertBefore($('status'), $('app').firstChild);
+ ensureStatusFirst();
  const alreadyConfirmed = s.ready && s.pnum && s.ready[s.pnum];
  const c = s.code;
  // During ship placement only the player's own board is shown (clean,
@@ -1630,7 +1779,7 @@ function updateUI(){
  } else {
  ownEl.classList.remove('my-turn');
  oppEl.classList.remove('my-turn');
- $('app').insertBefore($('status'), $('app').firstChild);
+ ensureStatusFirst();
  // Reveal the opponent board with a soft fade/slide as the roll begins.
  const ow = $('oppBoardWrap');
  const wasHidden=ow.classList.contains('hidden');
@@ -1679,7 +1828,11 @@ function updateUI(){
  }
 }
 
+let _soloStartPending=false;
 async function startSolo(){
+ if(_soloStartPending)return;
+ _soloStartPending=true;
+ try{
  setStripLockVisible(false);
  currentGameType=null; setHelpVisible(false);
  const res=await api('/api/new_solo',{uid:getUid(), difficulty: gameDifficulty});
@@ -1691,6 +1844,9 @@ async function startSolo(){
  const _sb=$('sbOppHistory'); if(_sb) _sb.innerHTML='';
  $('actions').innerHTML='';
  await refreshState();
+ }finally{
+  _soloStartPending=false;
+ }
 }
 
 function compressImage(dataUrl, maxW=800, quality=0.7){
@@ -1944,6 +2100,7 @@ const _polls = {};
 let _pollFailStreak = {};
 let _pollInterval = {};
 let _pollMeta = {};
+let _pollInFlight = {};
 let _connDotEl = null;
 
 // (Re)start a type's poll interval at a specific delay. The captured `code`
@@ -1954,7 +2111,9 @@ function _restartPoll(type, code, refreshFn, iv){
  _pollInterval[type] = iv;
  _polls[type] = setInterval(async () => {
  if(!code){ stopGamePoll(type); return; }
- await refreshFn();
+ if(_pollInFlight[type])return;
+ _pollInFlight[type]=true;
+ try{await refreshFn();}finally{_pollInFlight[type]=false;}
  }, iv);
 }
 
@@ -1974,19 +2133,27 @@ function stopAllPolls(){ for(const k in _polls) stopGamePoll(k); }
 // Pause/resume all active game polls when the tab/WebApp becomes hidden or
 // visible again. Clearing the interval while hidden avoids wasted requests (and
 // the exponential backoff that kicks in after 3+ failures). On resume we
-// restart each poll safely (startGamePoll stop+restarts) and force a single
-// refresh so the UI is immediately up to date.
+// restart each poll safely; a visibility bounce shorter than one second does
+// not trigger an extra request on top of the regular interval.
 function pauseAllPolls(){
+ let paused=false;
  for(const type in _pollMeta){
- if(_polls[type]){ clearInterval(_polls[type]); delete _polls[type]; }
+ if(_polls[type]){ clearInterval(_polls[type]); delete _polls[type]; paused=true; }
  }
+ if(paused) _pollsPausedAt=Date.now();
 }
+let _pollsPausedAt=0;
 function resumeAllPolls(){
+ if(!_pollsPausedAt || document.hidden) return;
+ const shouldRefresh=Date.now()-_pollsPausedAt>=1000;
+ _pollsPausedAt=0;
  for(const type in _pollMeta){
  const meta = _pollMeta[type];
  if(!meta) continue;
- startGamePoll(type, meta.code, meta.refreshFn);
- try{ meta.refreshFn(); }catch(e){}
+ // Resume the saved timer directly. startGamePoll() is a fresh-game path and
+ // calls stopGamePoll(), which intentionally clears backoff state.
+ if(!_polls[type])_restartPoll(type, meta.code, meta.refreshFn, _pollInterval[type] || 2000);
+ if(shouldRefresh) try{ meta.refreshFn(); }catch(e){}
  }
 }
 
@@ -2041,7 +2208,7 @@ function showMainMenu(){
  currentGameType=null; setHelpVisible(false);
  currentScreen='menu';
  try{ if(typeof window.Telegram!=='undefined'&& window.Telegram.WebApp && window.Telegram.WebApp.BackButton) window.Telegram.WebApp.BackButton.hide(); }catch(e){}
- stripUnlocked=false; _stripTaps=0;
+ stripUnlocked=false; _stripTaps=0; syncTopControlLabels();
  setStripLockVisible(false);
  delete _rollAckShown[gameCode];
  $('ownBoardWrap').classList.add('hidden');
@@ -2064,7 +2231,7 @@ function showMainMenu(){
  renderPlayerName();
  $('header').classList.remove('in-game');
  document.querySelectorAll('.board').forEach(b => b.classList.remove('my-turn'));
- $('app').insertBefore($('status'), $('app').firstChild);
+ ensureStatusFirst();
  setStatus('');
  var lb=$('langBar');if(lb)lb.style.display='flex';
  $('actions').className='btn-row stack';
@@ -2122,6 +2289,7 @@ function showHelp(){
  } else {
  body=t('rulesBackgammon');
  }
+ const returnFocus=document.activeElement;
  const o=document.createElement('div'); o.className='overlay';
  o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',t('rules'));
  o.id='helpOverlay';
@@ -2130,7 +2298,7 @@ function showHelp(){
  document.body.appendChild(o);
  const cb=o.querySelector('#helpClose');
  cb.focus();
- const closeHelp=()=>{o.remove();currentScreen=previousScreen;};
+ const closeHelp=()=>{o.remove();currentScreen=previousScreen;if(returnFocus && returnFocus.isConnected)returnFocus.focus();};
  cb.onclick=closeHelp;
  o.addEventListener('keydown',(e)=>{
  if(e.key==='Escape'){ e.preventDefault(); closeHelp(); return; }
@@ -2160,7 +2328,7 @@ async function showStats(){
  setStatus('' + t('statsTitle'));
  $('gameInfo').textContent='';
  $('header').classList.remove('in-game');
- $('app').insertBefore($('status'), $('app').firstChild);
+ ensureStatusFirst();
  $('actions').className='btn-col';
  $('actions').innerHTML = `<div class="stats-loading" role="status" aria-live="polite"><span>${{ru:'Загрузка статистики…',uk:'Завантаження статистики…',en:'Loading statistics…'}[lang]}</span><div class="stats-skeleton-summary"></div><div class="stats-skeleton-row"></div><div class="stats-skeleton-row"></div></div>`;
  const res = await api('/api/stats', {uid:getUid()});
@@ -2169,16 +2337,20 @@ async function showStats(){
  return;
  }
  if(!res || !res.ok){
- setStatus(t('error'));
+ showRetry(t('error'), ()=>showStats());
  $('actions').innerHTML = `<button class="btn outline quit-btn" onclick="showMainMenu()">${t('quit')}</button>`;
  return;
  }
  renderStats(res.stats);
 }
 
+const _statsNumberFormatters=Object.create(null);
+function statsNumberFormatter(locale=lang){
+ return _statsNumberFormatters[locale]||(_statsNumberFormatters[locale]=new Intl.NumberFormat(locale));
+}
 function renderStats(st){
  _lastStats=st;
- const formatNumber = new Intl.NumberFormat(lang);
+ const formatNumber = statsNumberFormatter(lang);
  const winrateStr = st.winrate==null ? '—': formatNumber.format(st.winrate)+'%';
  let html = `
  <div class="stats-summary">
@@ -2247,7 +2419,7 @@ function showSeaBattleMenu(){
  const AR = `role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"`;
  var lb=$('langBar');if(lb)lb.style.display='none';
  setStripLockVisible(true);
- stripUnlocked=false; _stripTaps=0;
+ stripUnlocked=false; _stripTaps=0; syncTopControlLabels();
  const lb2=document.getElementById('stripLockBtn'); if(lb2){lb2.classList.remove('strip-unlocked');}
  const sc=document.getElementById('stripCard'); if(sc)sc.style.display='none';
  hideAllGameAreas();
@@ -2255,7 +2427,7 @@ function showSeaBattleMenu(){
  setStatus('');
  $('gameInfo').textContent='';
  $('header').classList.remove('in-game');
- $('app').insertBefore($('status'), $('app').firstChild);
+ ensureStatusFirst();
  $('actions').className='btn-row stack';
  $('actions').innerHTML=`
  <div class="game-card" ${AR} aria-label="${t('vsBot')}" onclick="startSolo()" style="margin-bottom:8px">
@@ -2283,7 +2455,8 @@ function tapStripLock(){
  const btn=document.getElementById('stripLockBtn');
  if(_stripTaps>=5){
  stripUnlocked=true; _stripTaps=0;
- if(btn){ btn.classList.add('strip-unlocked'); btn.title={ru:'Разблокировано',uk:'Розблоковано',en:'Unlocked'}[lang]; }
+ if(btn)btn.classList.add('strip-unlocked');
+ syncTopControlLabels();
  const c=document.getElementById('stripCard'); if(c)c.style.display='';
  } else if(btn){
  btn.classList.remove('strip-unlocked');
@@ -2409,13 +2582,20 @@ async function sendOpponentMessage(game='sea_battle', code=gameCode, gameState=s
  },280);
 }
 
+let _activeResultOverlay=null;
 function showResult(icon,title,desc,strip,playAgainFn,playAgainLabel,outcome='neutral'){
  closeFirstRollPopup();
+ const resultKey=JSON.stringify([icon,title,desc,!!strip,playAgainFn||null,playAgainLabel||null,outcome]);
+ if(_activeResultOverlay?.isConnected && _activeResultOverlay.dataset.resultKey===resultKey)return;
+ if(_activeResultOverlay?.isConnected)_activeResultOverlay.remove();
+ const returnFocus=document.activeElement;
  setStripLockVisible(false);
  currentGameType=null; setHelpVisible(false);
- stripUnlocked=false;
+ stripUnlocked=false; syncTopControlLabels();
  const o=document.createElement('div');
  o.className='overlay';
+ o.dataset.resultKey=resultKey;
+ _activeResultOverlay=o;
  const won = outcome==='win';
  if(outcome==='win')sfxWin();else if(outcome==='lose')sfxLose();
 
@@ -2431,6 +2611,7 @@ function showResult(icon,title,desc,strip,playAgainFn,playAgainLabel,outcome='ne
  <button class="btn outline quit-btn" style="margin:4px 0;width:100%" onclick="this.closest('.overlay').remove();showMenu()">${t('quit')}</button>
  </div>`;
  document.body.appendChild(o);
+ wireModalDialog(o,title,returnFocus);
  return;
  }
 
@@ -2446,6 +2627,7 @@ function showResult(icon,title,desc,strip,playAgainFn,playAgainLabel,outcome='ne
  <button class="btn outline" style="margin-top:8px" onclick="this.closest('.overlay').remove();showMenu()">${t('quit')}</button>
  </div>`;
  document.body.appendChild(o);
+ wireModalDialog(o,title,returnFocus);
  return;
  }
 
@@ -2463,6 +2645,7 @@ function showResult(icon,title,desc,strip,playAgainFn,playAgainLabel,outcome='ne
  <button class="btn outline" style="margin-top:8px" onclick="this.closest('.overlay').remove();showMenu()">${t('quit')}</button>
  </div>`;
  document.body.appendChild(o);
+ wireModalDialog(o,title,returnFocus);
 }
 
 async function requestRematch(){
@@ -2481,7 +2664,7 @@ async function requestRematch(){
 
 async function leaveGame(surrender){
  closeFirstRollPopup();
- stripUnlocked=false;
+ stripUnlocked=false; syncTopControlLabels();
  delete _rollAckShown[gameCode];
  if(surrender){
  const msg = {ru:'Сдаться? Игра будет завершена.',uk:'Здатися? Гра буде завершена.',en:'Surrender? The game will end.'}[lang];
@@ -2586,7 +2769,7 @@ async function confirmAbandonGame(type, code){
  return;
  }
  if(durakRes && durakRes.error==='stale_revision' && attempt===0) continue;
- setStatus(durakRes && durakRes.error ? durakRes.error : t('error'));
+ setStatus(apiErrorMessage(durakRes && durakRes.error));
  return;
  }
  return;

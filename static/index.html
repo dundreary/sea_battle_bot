@@ -7,29 +7,26 @@
      фиксированными и элементы не смещались при двойном тапе. -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Games</title>
-<!-- Preload the 6 menu icons so they start fetching in parallel with the
- HTML/CSS instead of only after showMainMenu() runs and inserts <img>
- tags. This removes the visible "blank then icons pop in" delay. -->
+<!-- Preload the six icons visible in the initial menu. Mode-choice icons are
+ fetched only after the player opens that screen. -->
 <link rel="preload" as="image" href="/static/sb-navy.svg">
 <link rel="preload" as="image" href="/static/pd-green.svg">
 <link rel="preload" as="image" href="/static/checkers-icon.svg">
 <link rel="preload" as="image" href="/static/backgammon-icon.svg">
+<link rel="preload" as="image" href="/static/durak-icon.svg">
 <link rel="preload" as="image" href="/static/mode-join.svg">
-<link rel="preload" as="image" href="/static/mode-bot.svg">
-<link rel="preload" as="image" href="/static/mode-friend.svg">
-<link rel="preload" as="image" href="/static/mode-shirt.svg">
 <script>setTimeout(function(){if(!window.Telegram?.WebApp && /tgWebAppData=/.test(location.hash+location.search)){var s=document.getElementById('status');if(s)s.textContent='Не удалось загрузить Telegram. Откройте игру заново.';}},8000);</script>
-<script defer src="https://telegram.org/js/telegram-web-app.js" onerror="document.documentElement.dataset.telegramSdkError='1'"></script>
+<script async src="https://telegram.org/js/telegram-web-app.js" onload="window.__sbTelegramSdkReady?.()" onerror="document.documentElement.dataset.telegramSdkError='1';window.__sbTelegramSdkFailed?.()"></script>
 <link rel="stylesheet" href="/static/style.css?v=__ASSET_VERSION__">
 </head>
 <body>
 <div class="header" id="header" role="banner">
  <div class="header-controls">
- <button class="top-btn lock-btn" id="stripLockBtn" title="Unlock" onclick="tapStripLock()" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+ <button class="top-btn lock-btn" id="stripLockBtn" title="Unlock" aria-label="Unlock mode" onclick="tapStripLock()" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg></button>
  <span class="player-name" id="playerName"></span>
- <button class="top-btn" onclick="showStats()" title="Stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></button>
- <button class="top-btn" onclick="showSettings()" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></button>
- <button class="top-btn" id="helpBtn" onclick="showHelp()" title="Help" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></button>
+ <button class="top-btn" id="statsBtn" onclick="showStats()" title="Stats" aria-label="Stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></button>
+ <button class="top-btn" id="settingsBtn" onclick="showSettings()" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></button>
+ <button class="top-btn" id="helpBtn" onclick="showHelp()" title="Help" aria-label="Help" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></button>
  </div>
  <div class="sub" id="gameInfo">—</div>
 </div>

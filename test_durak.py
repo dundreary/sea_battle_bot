@@ -137,6 +137,21 @@ class DurakEngineTests(unittest.TestCase):
         self.assertEqual(action["action"], "take")
         self.assertIsNotNone(g.bot_turn())
 
+    def test_bot_defender_state_reuses_defense_options(self):
+        from unittest.mock import patch
+        g = self.make_game(solo=True)
+        g.started = True
+        g.hands = {1: [card(1, 6, "C")], 2: [card(2, 8, "C")]}
+        g.attacker, g.defender = 1, 2
+        g.phase = PHASE_DEFEND
+        g.trump_suit = "S"
+        g.table = [{"id": 1, "attack": card(3, 7, "C"), "defense": None}]
+        with patch.object(g, "_defense_options", wraps=g._defense_options) as options:
+            state = g.get_state(2)
+        self.assertTrue(state["needs_bot_turn"])
+        self.assertEqual(len([a for a in state["legal_actions"] if a["action"] == "defend"]), 1)
+        options.assert_called_once_with(2)
+
     def test_last_attack_waits_for_kon_resolution(self):
         g = self.setup_table(
             [card(1, 6, "H")], [card(2, 7, "H"), card(3, 8, "C")]

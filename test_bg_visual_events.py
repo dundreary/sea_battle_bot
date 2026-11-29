@@ -23,4 +23,11 @@ class VisualEvents(unittest.TestCase):
   g=BackgammonGame('ABCDEF',1,2)
   for _ in range(40):g._record_visual_event('roll')
   self.assertEqual(len(g.visual_events),32);self.assertEqual(g.visual_events[-1]['id'],40)
+ def test_state_only_sends_recent_animation_events(self):
+  g=BackgammonGame('ABCDEF',1,2)
+  for _ in range(20):g._record_visual_event('roll')
+  st=g.get_state(2)
+  self.assertEqual(st['visual_seq'],20)
+  self.assertEqual([e['id'] for e in st['visual_events']],[17,18,19,20])
+  self.assertEqual(len(g.to_dict()['visual_events']),20)
 if __name__=='__main__':unittest.main()

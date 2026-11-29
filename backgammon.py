@@ -1,4 +1,5 @@
 import copy
+import json
 import random
 from functools import lru_cache
 from typing import Dict, List, Optional, Any, Tuple
@@ -471,12 +472,11 @@ class BackgammonGame(BaseGame):
                 self.turn = BLACK
             self.phase = 'playing'
             self.opening_roll_done = True
-            if self.variant == 'short':
-                self.dice = [self.first_roll[1], self.first_roll[2]]
-                self.used_dice = 0
-                self.last_roll = list(self.dice)
-                self.last_roller = self.turn
-                self._record_visual_event('roll')
+            self.dice = [self.first_roll[1], self.first_roll[2]]
+            self.used_dice = 0
+            self.last_roll = list(self.dice)
+            self.last_roller = self.turn
+            self._record_visual_event('roll')
         return res
 
     def _snapshot_move(self) -> Dict[str, Any]:
@@ -494,11 +494,18 @@ class BackgammonGame(BaseGame):
 
     def _undo_fingerprint(self):
         """State signature after the move that an undo may reverse."""
-        return (tuple(self.board), self.head_black, tuple(self.bar), tuple(self.off),
-                tuple(self.dice), self.used_dice, self.turn, self.phase,
-                self.head_first_roll, self.head_moves, tuple(self.opened_players),
-                repr(self.last_move), tuple(self.last_roll), self.last_roller,
-                self.opening_moves_made, self.visual_seq, repr(self.visual_events))
+        # Use canonical JSON so the guard survives the tuple-to-list
+        # normalization performed by the persistence JSON round trip.
+        return json.dumps({
+            'board': self.board, 'head_black': self.head_black,
+            'bar': self.bar, 'off': self.off, 'dice': self.dice,
+            'used_dice': self.used_dice, 'turn': self.turn, 'phase': self.phase,
+            'head_first_roll': self.head_first_roll, 'head_moves': self.head_moves,
+            'opened_players': self.opened_players, 'last_move': self.last_move,
+            'last_roll': self.last_roll, 'last_roller': self.last_roller,
+            'opening_moves_made': self.opening_moves_made,
+            'visual_seq': self.visual_seq, 'visual_events': self.visual_events,
+        }, sort_keys=True, separators=(',', ':'))
 
     def undo_move(self, uid: int) -> Optional[Dict]:
         """Restore the board to just before this player's last move."""
@@ -847,7 +854,18 @@ class BackgammonGame(BaseGame):
                                     BLACK, die_val, self.variant)
         if not moves:
             return None
-        remaining = self.dice[self.used_dice + 1:]
+        # Remove the die selected for this candidate, not blindly the first
+        # unused die. The second die can be evaluated first when its legal
+        # moves are preferable; its opponent lookahead must still receive the
+        # other die, not a duplicate of the selected value.
+        candidate_index = next(
+            (i for i in range(self.used_dice, len(self.dice))
+             if self.dice[i] == die_val),
+            None,
+        )
+        if candidate_index is None:
+            return None
+        remaining = self.dice[self.used_dice:candidate_index] + self.dice[candidate_index + 1:]
         best = None
         best_score = None
         for f, t in moves:
@@ -924,7 +942,7 @@ class BackgammonGame(BaseGame):
 
     def get_state(self, uid: int) -> Dict[str, Any]:
         color = self.player_color(uid)
-        my_turn = self.turn == color
+        my_turn = self.phase != 'waiting' and self.turn == color
         remaining = self._remaining_dice()
         moves_for_current: List[Tuple[int, int]] = []
         if my_turn and remaining:
@@ -948,12 +966,16 @@ class BackgammonGame(BaseGame):
             'my_color': color,
             'my_turn': my_turn,
             'you': uid,
-            'opponent_joined': self.player2_id is not None,
+            'opponent_joined': not self.solo and self.player2_id is not None,
             'winner': self.winner,
             'last_move': list(self.last_move) if self.last_move else None,
             'last_roll': list(self.last_roll),
             'last_roller': self.last_roller,
-            'visual_events': list(self.visual_events),
+            # The client replays at most four recent opponent events. Keep the
+            # full bounded history on the server for persistence, but avoid
+            # resending and JSON-stringifying all 32 snapshots on every poll.
+            'visual_events': list(self.visual_events[-4:]),
+            'visual_seq': self.visual_seq,
             'can_undo_first_roll': bool(self.opening_roll_done and not self.opening_moves_made
                                         and self.phase == 'playing' and my_turn),
             'can_undo_move': bool(self.undo_snapshot and self.undo_uid == uid
@@ -1002,6 +1024,8 @@ class BackgammonGame(BaseGame):
             'notification_events': list(getattr(self, 'notification_events', set()))[-500:],
             'notification_outbox': [dict(item) for item in getattr(self, 'notification_outbox', [])[:500]],
             'last_activity': dict(getattr(self, 'last_activity', {})),
+            'last_message_sent': dict(getattr(self, 'last_message_sent', {})),
+            'in_game_messages': list(getattr(self, 'in_game_messages', []))[-50:],
         }
 
     @staticmethod
@@ -1024,7 +1048,9 @@ class BackgammonGame(BaseGame):
         game.turn = data.get('turn', WHITE)
         game.phase = data.get('phase', 'playing')
         game.winner = data.get('winner')
-        game.last_move = data.get('last_move')
+        raw_last_move = data.get('last_move')
+        game.last_move = ([tuple(move) for move in raw_last_move]
+                          if isinstance(raw_last_move, (list, tuple)) else None)
         game.last_roll = list(data.get('last_roll', []))
         game.last_roller = data.get('last_roller')
         game.visual_events = list(data.get('visual_events', []))[-32:]
@@ -1035,11 +1061,12 @@ class BackgammonGame(BaseGame):
         game.undo_snapshot = data.get('undo_snapshot')
         game.undo_uid = data.get('undo_uid')
         game.undo_expected = data.get('undo_expected')
-        if game.undo_snapshot is not None and game.undo_expected is None:
-            # Legacy persisted snapshots lack a state guard and cannot safely
-            # be applied after restart.
+        if game.undo_snapshot is not None and not isinstance(game.undo_expected, str):
+            # Legacy tuple/list guards were changed by JSON serialization and
+            # cannot safely be compared to the restored state.
             game.undo_snapshot = None
             game.undo_uid = None
+            game.undo_expected = None
         game.head_first_roll = data.get('head_first_roll', True)
         game.head_moves = data.get('head_moves', 0)
         game.opened_players = data.get('opened_players', [])

@@ -101,15 +101,16 @@ def find_multi_captures(board, r, c, piece=None, path=None, captured=None, start
             # Remove pieces as they are captured; `captured` separately keeps
             # the same target from being captured twice in one sequence.
             while mid != EMPTY and piece_color(mid) != color and (mr, mc) not in captured and in_bounds(nr, nc) and board[nr][nc] == EMPTY:
-                new_board = [row[:] for row in board]
-                new_board[mr][mc] = EMPTY
-                new_board[r][c] = EMPTY
+                start_piece = board[r][c]
+                captured_piece = board[mr][mc]
                 new_piece = piece
                 if piece == WHITE and nr == 0:
                     new_piece = WHITE_KING
                 elif piece == BLACK and nr == BOARD_SIZE - 1:
                     new_piece = BLACK_KING
-                new_board[nr][nc] = new_piece
+                board[mr][mc] = EMPTY
+                board[r][c] = EMPTY
+                board[nr][nc] = new_piece
                 # Russian draughts (§6.1.5.15): if a man reaches the back rank
                 # during a capture and a further capture is available, it MUST
                 # continue the same move as a king. So we never stop on
@@ -117,7 +118,7 @@ def find_multi_captures(board, r, c, piece=None, path=None, captured=None, start
                 # (already kings) recurse as well. The sequence ends only when
                 # no further capture is possible (the leaf case below).
                 sub = find_multi_captures(
-                    new_board, nr, nc, new_piece,
+                    board, nr, nc, new_piece,
                     path + [(nr, nc)], captured + [(mr, mc)],
                     start_pos,
                 )
@@ -125,6 +126,9 @@ def find_multi_captures(board, r, c, piece=None, path=None, captured=None, start
                     moves.extend(sub)
                 else:
                     moves.append((start_pos, path[1:] + [(nr, nc)], list(captured + [(mr, mc)])))
+                board[nr][nc] = EMPTY
+                board[r][c] = start_piece
+                board[mr][mc] = captured_piece
                 if not is_king(piece):
                     break
                 nr, nc = nr + dr, nc + dc
@@ -161,6 +165,37 @@ def get_legal_moves(board, color):
     if captures:
         return captures
     return get_all_simple_moves(board, color)
+
+
+def has_legal_moves(board, color):
+    """Fast terminal-position check without building every legal move path."""
+    for r in range(BOARD_SIZE):
+        for c in range(BOARD_SIZE):
+            piece = board[r][c]
+            if piece == EMPTY or piece_color(piece) != color:
+                continue
+            for dr, dc in get_directions(piece, capture=True):
+                mr, mc = r + dr, c + dc
+                if is_king(piece):
+                    while in_bounds(mr, mc) and board[mr][mc] == EMPTY:
+                        mr += dr
+                        mc += dc
+                    if not in_bounds(mr, mc) or piece_color(board[mr][mc]) != opponent(color):
+                        continue
+                    nr, nc = mr + dr, mc + dc
+                    if in_bounds(nr, nc) and board[nr][nc] == EMPTY:
+                        return True
+                elif (in_bounds(mr, mc) and piece_color(board[mr][mc]) == opponent(color)
+                      and in_bounds(mr + dr, mc + dc) and board[mr + dr][mc + dc] == EMPTY):
+                    return True
+    # Russian draughts mandates a capture whenever any capture is available.
+    # Only inspect simple moves once the full capture scan found none.
+    for r in range(BOARD_SIZE):
+        for c in range(BOARD_SIZE):
+            piece = board[r][c]
+            if piece != EMPTY and piece_color(piece) == color and get_simple_moves(board, r, c):
+                return True
+    return False
 
 
 def apply_move(board, move):
@@ -200,6 +235,19 @@ def count_pieces(board, color):
     return count
 
 
+def count_both_pieces(board):
+    """Count both colors in one board traversal for serialized game state."""
+    white = black = 0
+    for row in board:
+        for piece in row:
+            color = piece_color(piece)
+            if color == WHITE:
+                white += 1
+            elif color == BLACK:
+                black += 1
+    return white, black
+
+
 def board_to_dict(board):
     return [board[r][c] for r in range(BOARD_SIZE) for c in range(BOARD_SIZE)]
 
@@ -210,6 +258,8 @@ def dict_to_board(d):
 
 class CheckersGame(BaseGame):
     def __init__(self, code, player1_id, player2_id=None, solo=False, difficulty=2):
+        if solo and player2_id is None:
+            player2_id = 0
         super().__init__(code, player1_id, player2_id, solo, difficulty)
         self.board = initial_board()
         self.turn = WHITE
@@ -335,7 +385,7 @@ class CheckersGame(BaseGame):
         correctly after a player move (before checking for win/lose).
         """
         color = self.player_color(uid)
-        my_turn = self.turn == color
+        my_turn = self.phase != 'waiting' and self.turn == color
         # Use cached moves if available and still valid
         if not hasattr(self, '_cached_moves') or self._cached_turn != self.turn:
             self._cached_moves = self.get_moves_for_color(self.turn) if self.phase == "playing" else []
@@ -349,6 +399,8 @@ class CheckersGame(BaseGame):
             src_key = sr * BOARD_SIZE + sc
             dest_key = m[1][-1][0] * BOARD_SIZE + m[1][-1][1]
             valid_dests.setdefault(src_key, set()).add(dest_key)
+
+        white_count, black_count = count_both_pieces(self.board)
 
         # roll_resolved is true when both dice are set and different (roll decided),
         # used by frontend to skip the dice popup on resume for playing games.
@@ -366,7 +418,7 @@ class CheckersGame(BaseGame):
             "my_turn": my_turn,
             "you": uid,
             "solo": self.solo,
-            "opponent_joined": self.player2_id is not None,
+            "opponent_joined": not self.solo and self.player2_id is not None,
             "my_roll": self.first_roll.get(self.player_num(uid)),
             "opp_roll": (self.first_roll.get(3 - self.player_num(uid))
                          if (self.first_roll.get(1) is not None and self.first_roll.get(2) is not None)
@@ -376,8 +428,8 @@ class CheckersGame(BaseGame):
             "draw": self.draw,
             "last_move": copy.deepcopy(self.last_move),
             "piece_counts": {
-                "white": count_pieces(self.board, WHITE),
-                "black": count_pieces(self.board, BLACK),
+                "white": white_count,
+                "black": black_count,
             },
             "highlighted_cells": list(highlighted),
             "valid_dests": {str(k): list(v) for k, v in valid_dests.items()},
@@ -385,12 +437,16 @@ class CheckersGame(BaseGame):
 
     def get_state(self, uid):
         color = self.player_color(uid)
-        my_turn = self.turn == color
-        # Use cached moves if available and still valid
-        if not hasattr(self, '_cached_moves') or self._cached_turn != self.turn:
-            self._cached_moves = self.get_moves_for_color(self.turn) if self.phase == "playing" else []
-            self._cached_turn = self.turn
-        moves = self._cached_moves if my_turn and self.phase == "playing" else []
+        my_turn = self.phase != 'waiting' and self.turn == color
+        # Only calculate moves for a viewer who can act. Opponent polling does
+        # not need destinations and should not pay the move-generation cost.
+        if my_turn and self.phase == "playing":
+            if not hasattr(self, '_cached_moves') or self._cached_turn != self.turn:
+                self._cached_moves = self.get_moves_for_color(self.turn)
+                self._cached_turn = self.turn
+            moves = self._cached_moves
+        else:
+            moves = []
         highlighted = set()
         valid_dests = {}
         for m in moves:
@@ -399,6 +455,8 @@ class CheckersGame(BaseGame):
             src_key = sr * BOARD_SIZE + sc
             dest_key = m[1][-1][0] * BOARD_SIZE + m[1][-1][1]
             valid_dests.setdefault(src_key, set()).add(dest_key)
+
+        white_count, black_count = count_both_pieces(self.board)
 
         # roll_resolved is true when both dice are set and different (roll decided),
         # used by frontend to skip the dice popup on resume for playing games.
@@ -416,7 +474,7 @@ class CheckersGame(BaseGame):
             "my_turn": my_turn,
             "you": uid,
             "solo": self.solo,
-            "opponent_joined": self.player2_id is not None,
+            "opponent_joined": not self.solo and self.player2_id is not None,
             "my_roll": self.first_roll.get(self.player_num(uid)),
             "opp_roll": (self.first_roll.get(3 - self.player_num(uid))
                          if (self.first_roll.get(1) is not None and self.first_roll.get(2) is not None)
@@ -426,8 +484,8 @@ class CheckersGame(BaseGame):
             "draw": self.draw,
             "last_move": copy.deepcopy(self.last_move),
             "piece_counts": {
-                "white": count_pieces(self.board, WHITE),
-                "black": count_pieces(self.board, BLACK),
+                "white": white_count,
+                "black": black_count,
             },
             "highlighted_cells": list(highlighted),
             "valid_dests": {str(k): list(v) for k, v in valid_dests.items()},
@@ -460,10 +518,15 @@ class CheckersGame(BaseGame):
             "notification_events": list(getattr(self, 'notification_events', set()))[-500:],
             "notification_outbox": [dict(item) for item in getattr(self, 'notification_outbox', [])[:500]],
             "last_activity": dict(getattr(self, 'last_activity', {})),
+            "last_message_sent": dict(getattr(self, 'last_message_sent', {})),
+            "in_game_messages": list(getattr(self, 'in_game_messages', []))[-50:],
             "first_roll": self.first_roll_dict(),
             # Repetition history, so threefold-draw detection survives a
             # restart. Position key is (flattened_board, side_to_move).
-            "seen": [[list(k[0]), k[1], v] for k, v in self._seen.items()],
+            # Each square is a single digit (EMPTY and four piece ids), so a
+            # 64-character string preserves the exact position while avoiding
+            # a JSON integer and comma for every square.
+            "seen": [["".join(map(str, k[0])), k[1], v] for k, v in self._seen.items()],
         }
 
     @staticmethod
@@ -476,12 +539,24 @@ class CheckersGame(BaseGame):
         game.winner = data.get("winner")
         game.draw = data.get("draw", False)
         game.no_progress_plies = data.get("no_progress_plies", 0)
-        game.last_move = data.get("last_move")
+        raw_last_move = data.get("last_move")
+        if isinstance(raw_last_move, (list, tuple)) and len(raw_last_move) >= 2:
+            start = tuple(raw_last_move[0])
+            path = [tuple(pos) for pos in raw_last_move[1]]
+            captures = ([tuple(pos) for pos in raw_last_move[2]]
+                        if len(raw_last_move) > 2 else None)
+            game.last_move = (start, path, captures) if captures is not None else (start, path)
+        else:
+            game.last_move = None
         # Restore repetition history so threefold-draw detection survives a
         # restart. Stored as [[flattened_board, side_to_move, count], ...].
         seen_raw = data.get("seen")
         if seen_raw:
-            game._seen = {(tuple(item[0]), item[1]): item[2] for item in seen_raw}
+            game._seen = {
+                ((tuple(int(square) for square in item[0]) if isinstance(item[0], str)
+                  else tuple(item[0])), item[1]): item[2]
+                for item in seen_raw
+            }
         else:
             game._seen = {}
             game._record_position()

@@ -1,4 +1,5 @@
 import random
+from functools import lru_cache
 
 from base_game import BaseGame
 
@@ -46,7 +47,7 @@ class Ship:
     def to_dict(self):
         return {
             'cells': [list(c) for c in self.cells],
-            'hits': [list(h) for h in self.hits],
+            'hits': [list(h) for h in sorted(self.hits)],
         }
 
     @staticmethod
@@ -59,7 +60,13 @@ class Board:
     def __init__(self):
         self.grid = [[EMPTY for _ in range(SIZE)] for _ in range(SIZE)]
         self.ships = []
+        self._ship_by_cell = {}
         self.mines = []
+
+    def rebuild_ship_index(self):
+        self._ship_by_cell = {
+            cell: ship for ship in self.ships for cell in ship.cells
+        }
 
     def _neighbors_occupied(self, r, c):
         """True if any cell in the 3x3 area around (r, c) holds a ship or mine."""
@@ -94,6 +101,7 @@ class Board:
         ship = Ship(cells)
         for r, c in cells:
             self.grid[r][c] = SHIP
+            self._ship_by_cell[(r, c)] = ship
         self.ships.append(ship)
 
     def place_mine(self, r, c):
@@ -114,15 +122,23 @@ class Board:
             return "invalid"
         if self.grid[r][c] == SHIP:
             self.grid[r][c] = HIT
-            for ship in self.ships:
-                if ship.is_at(r, c):
-                    ship.hits.add((r, c))
-                    if ship.sunk:
-                        for sr, sc in ship.cells:
-                            self.grid[sr][sc] = SUNK
-                        self._mark_dead_zone(ship)
-                        return "sunk"
-            return "hit"
+            ship = self._ship_by_cell.get((r, c))
+            if ship is None:
+                # Keep compatibility with callers that replace ``ships`` or
+                # restore legacy Boards without rebuilding the derived index.
+                ship = next((candidate for candidate in self.ships
+                             if candidate.is_at(r, c)), None)
+                if ship is not None:
+                    for cell in ship.cells:
+                        self._ship_by_cell[cell] = ship
+            if ship is not None:
+                ship.hits.add((r, c))
+                if ship.sunk:
+                    for sr, sc in ship.cells:
+                        self.grid[sr][sc] = SUNK
+                    self._mark_dead_zone(ship)
+                    return "sunk"
+                return "hit"
         elif self.grid[r][c] == MINE:
             # Keep the cell visually distinct from a normal hit so the shooter
             # can see they struck a mine instead of a ship.
@@ -180,8 +196,9 @@ class Board:
     @staticmethod
     def from_dict(data):
         board = Board()
-        board.grid = data['grid']
+        board.grid = [list(row) for row in data['grid']]
         board.ships = [Ship.from_dict(s) for s in data['ships']]
+        board.rebuild_ship_index()
         board.mines = [tuple(m) for m in data.get('mines', [])]
         return board
 
@@ -202,6 +219,9 @@ class Game(BaseGame):
         # Per-player "stake" photo, committed before the game starts
         # (both participants must upload one to confirm placement).
         self.strip_stakes = {1: "", 2: ""}
+        # Delivery is persisted before attempting Telegram sendPhoto so a
+        # restart can retry a stake photo if SIGTERM interrupts the request.
+        self.stake_delivery_pending = None
         # Set in solo when the bot won the opening dice roll: its first shot is
         # deferred until the client has shown the dice-result screen and calls
         # /api/bot_opening_shot. Prevents the human from skipping the result UI.
@@ -265,6 +285,9 @@ class Game(BaseGame):
         self.ready = {1: False, 2: False}
         self.rematch = {1: False, 2: False}
         self.notification_events.clear()
+        # A finished-round notification must never be delivered after the
+        # same game code has entered a new round.
+        self.notification_outbox.clear()
         self.bot_pending_first = False
         self.reset_first_roll()
         if self.strip:
@@ -299,11 +322,14 @@ class Game(BaseGame):
             'strip': self.strip,
             'difficulty': self.difficulty,
             'strip_stakes': {str(k): v for k, v in self.strip_stakes.items()},
+            'stake_delivery_pending': dict(self.stake_delivery_pending)
+                if isinstance(self.stake_delivery_pending, dict) else None,
             'created_at': self.created_at,
             'finished_at': self.finished_at,
             'notification_events': list(getattr(self, 'notification_events', set()))[-500:],
             'notification_outbox': [dict(item) for item in getattr(self, 'notification_outbox', [])[:500]],
             'last_activity': dict(getattr(self, 'last_activity', {})),
+            'last_message_sent': dict(getattr(self, 'last_message_sent', {})),
             'in_game_messages': list(getattr(self, 'in_game_messages', []))[-50:],
             'board1': self.board1.to_dict(),
             'board2': self.board2.to_dict(),
@@ -325,6 +351,8 @@ class Game(BaseGame):
         game.in_game_messages = list(messages)[-50:] if isinstance(messages, list) else []
         game.strip = data.get('strip', False)
         game.strip_stakes = {int(k): v for k, v in data.get('strip_stakes', {1: "", 2: ""}).items()}
+        pending_stake = data.get('stake_delivery_pending')
+        game.stake_delivery_pending = dict(pending_stake) if isinstance(pending_stake, dict) else None
         game.board1 = Board.from_dict(data['board1'])
         game.board2 = Board.from_dict(data['board2'])
         game.turn = data['turn']
@@ -348,6 +376,7 @@ def auto_place_strip_ships(board: Board) -> None:
     for _ in range(100):
         board.grid = [[EMPTY for _ in range(SIZE)] for _ in range(SIZE)]
         board.ships = []
+        board._ship_by_cell = {}
         board.mines = []
         for shape in STRIP_SHIP_SHAPES:
             placed = False
@@ -373,25 +402,29 @@ def auto_place_strip_ships(board: Board) -> None:
 
 
 def auto_place_ships(board: Board) -> None:
+    occupied = 0
+    placements = {
+        length: (
+            _placement_options(tuple((0, i) for i in range(length))) +
+            _placement_options(tuple((i, 0) for i in range(length)))
+        )
+        for length in set(SHIPS)
+    }
     for _ in range(100):
         board.grid = [[EMPTY for _ in range(SIZE)] for _ in range(SIZE)]
         board.ships = []
+        board._ship_by_cell = {}
+        occupied = 0
         for length in SHIPS:
             placed = False
             for _ in range(1000):
-                is_horizontal = random.choice([True, False])
-                if is_horizontal:
-                    r = random.randint(0, SIZE - 1)
-                    c = random.randint(0, SIZE - length)
-                    cells = [(r, c + i) for i in range(length)]
-                else:
-                    r = random.randint(0, SIZE - length)
-                    c = random.randint(0, SIZE - 1)
-                    cells = [(r + i, c) for i in range(length)]
-                if board.can_place(cells):
-                    board.place_ship(cells)
-                    placed = True
-                    break
+                cells, mask, halo = random.choice(placements[length])
+                if halo & occupied:
+                    continue
+                board.place_ship(cells)
+                occupied |= mask
+                placed = True
+                break
             if not placed:
                 break
         else:
@@ -455,6 +488,54 @@ _DEFENSE_K = {1: 1, 2: 5, 3: 20, 4: 200}
 def _place_hardest(board, base_place_fn, exposure, k):
     """Run ``base_place_fn`` ``k`` times on scratch boards and copy the layout
     with the lowest total ship-cell exposure (hardest to find) into ``board``."""
+    if base_place_fn is auto_place_ships:
+        # Sample the same uniform legal translations as auto_place_ships, but
+        # score candidates directly from their cell tuples. Building 200
+        # scratch Boards and Ship objects dominated the Expert placement path.
+        options = {
+            length: (
+                _placement_options(tuple((0, i) for i in range(length))) +
+                _placement_options(tuple((i, 0) for i in range(length)))
+            )
+            for length in set(SHIPS)
+        }
+        exposure_flat = tuple(value for row in exposure for value in row)
+        best_layout = None
+        best_score = None
+        for _ in range(k):
+            candidate = None
+            for _ in range(100):
+                occupied = 0
+                cells_all = []
+                score = 0
+                for length in SHIPS:
+                    for _ in range(1000):
+                        cells, mask, halo = random.choice(options[length])
+                        if halo & occupied:
+                            continue
+                        occupied |= mask
+                        cells_all.append(cells)
+                        score += sum(exposure_flat[r * SIZE + c] for r, c in cells)
+                        break
+                    else:
+                        break
+                else:
+                    candidate = (cells_all, score)
+                    break
+            if candidate is None:
+                raise RuntimeError("auto_place_ships: failed to place all ships after 100 attempts")
+            cells_all, score = candidate
+            if best_score is None or score < best_score:
+                best_score = score
+                best_layout = cells_all
+        board.grid = [[EMPTY for _ in range(SIZE)] for _ in range(SIZE)]
+        board.ships = []
+        board._ship_by_cell = {}
+        board.mines = []
+        for cells in best_layout:
+            board.place_ship(cells)
+        return
+
     best, best_score = None, None
     for _ in range(k):
         tmp = Board()
@@ -464,6 +545,7 @@ def _place_hardest(board, base_place_fn, exposure, k):
             best_score, best = score, tmp
     board.grid = best.grid
     board.ships = best.ships
+    board.rebuild_ship_index()
     board.mines = best.mines
 
 
@@ -490,6 +572,41 @@ def auto_place_strip_ships_adversarial(board: Board, difficulty: int = 4) -> Non
 _BOT_OPEN = (EMPTY, SHIP, MINE, HIT)
 # Cells that provably cannot hold a ship.
 _BOT_BLOCKED = (MISS, SUNK, DEAD)
+
+
+@lru_cache(maxsize=64)
+def _placement_catalog(shape):
+    """Precompute every in-bounds translation of a ship shape and its bitmask."""
+    minr = min(r for r, _ in shape)
+    minc = min(c for _, c in shape)
+    normalized = tuple((r - minr, c - minc) for r, c in shape)
+    height = max(r for r, _ in normalized) + 1
+    width = max(c for _, c in normalized) + 1
+    catalog = []
+    for r0 in range(SIZE - height + 1):
+        for c0 in range(SIZE - width + 1):
+            cells = tuple((r + r0, c + c0) for r, c in normalized)
+            mask = sum(1 << (r * SIZE + c) for r, c in cells)
+            catalog.append((cells, mask))
+    return tuple(catalog)
+
+
+@lru_cache(maxsize=256)
+def _placement_halo_mask(cells):
+    """Bitmask of occupied cells and their required one-cell clearance."""
+    mask = 0
+    for r, c in cells:
+        for nr in range(max(0, r - 1), min(SIZE, r + 2)):
+            for nc in range(max(0, c - 1), min(SIZE, c + 2)):
+                mask |= 1 << (nr * SIZE + nc)
+    return mask
+
+
+@lru_cache(maxsize=256)
+def _placement_options(shape):
+    """Cached placement cells, occupancy masks and clearance masks."""
+    return tuple((cells, mask, _placement_halo_mask(cells))
+                 for cells, mask in _placement_catalog(shape))
 
 
 class BotAI:
@@ -682,40 +799,25 @@ class BotAI:
     def _ship_placement_lists(self, enemy_board, strip):
         """One entry per remaining ship; each entry lists every legal placement
         (a list of cells) for that ship on the current board."""
+        blocked_mask = 0
         blocked = self._blocked
+        for r in range(SIZE):
+            for c in range(SIZE):
+                if enemy_board.grid[r][c] not in _BOT_OPEN or (r, c) in blocked:
+                    blocked_mask |= 1 << (r * SIZE + c)
 
-        def open_ok(r, c):
-            return enemy_board.grid[r][c] in _BOT_OPEN and (r, c) not in blocked
+        def available(shape):
+            return [list(cells) for cells, mask in _placement_catalog(tuple(shape))
+                    if not (mask & blocked_mask)]
 
         if strip:
-            lists = []
-            for shape in self._remaining_ship_shapes(enemy_board):
-                minr = min(r for r, _ in shape)
-                maxr = max(r for r, _ in shape)
-                minc = min(c for _, c in shape)
-                maxc = max(c for _, c in shape)
-                pls = []
-                for r0 in range(-minr, SIZE - maxr):
-                    for c0 in range(-minc, SIZE - maxc):
-                        cells = [(r + r0, c + c0) for r, c in shape]
-                        if all(open_ok(r, c) for r, c in cells):
-                            pls.append(cells)
-                lists.append(pls)
-            return lists
+            return [available(shape) for shape in self._remaining_ship_shapes(enemy_board)]
         lists = []
         for length in self._remaining_ship_lengths(enemy_board):
-            pls = []
-            for r in range(SIZE):
-                for c in range(SIZE - length + 1):
-                    cells = [(r, c + i) for i in range(length)]
-                    if all(open_ok(nr, nc) for nr, nc in cells):
-                        pls.append(cells)
-            for r in range(SIZE - length + 1):
-                for c in range(SIZE):
-                    cells = [(r + i, c) for i in range(length)]
-                    if all(open_ok(nr, nc) for nr, nc in cells):
-                        pls.append(cells)
-            lists.append(pls)
+            horizontal = _placement_catalog(tuple((0, i) for i in range(length)))
+            vertical = _placement_catalog(tuple((i, 0) for i in range(length)))
+            lists.append([list(cells) for cells, mask in horizontal + vertical
+                          if not (mask & blocked_mask)])
         return lists
 
     def _density(self, enemy_board, strip, focus_hits=None):
@@ -732,6 +834,8 @@ class BotAI:
         before spreading out again.
         """
         ships = self._ship_placement_lists(enemy_board, strip)
+        open_cells = [(r, c) for r in range(SIZE) for c in range(SIZE)
+                      if self._open_unshot(enemy_board, r, c)]
         survive = [[1.0] * SIZE for _ in range(SIZE)]
         for pls in ships:
             total = 0
@@ -745,15 +849,11 @@ class BotAI:
                         cnt[r][c] += 1
             if total == 0:
                 continue
-            for r in range(SIZE):
-                for c in range(SIZE):
-                    if self._open_unshot(enemy_board, r, c):
-                        survive[r][c] *= (1.0 - cnt[r][c] / total)
+            for r, c in open_cells:
+                survive[r][c] *= (1.0 - cnt[r][c] / total)
         density = [[0.0] * SIZE for _ in range(SIZE)]
-        for r in range(SIZE):
-            for c in range(SIZE):
-                if self._open_unshot(enemy_board, r, c):
-                    density[r][c] = 1.0 - survive[r][c]
+        for r, c in open_cells:
+            density[r][c] = 1.0 - survive[r][c]
         return density
 
     def _best_in(self, density):

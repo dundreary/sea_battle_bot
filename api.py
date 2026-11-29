@@ -19,11 +19,40 @@ from checkers import CheckersGame, BLACK, opponent, get_legal_moves, has_pieces
 from backgammon import BackgammonGame as BGGame
 from durak import DurakGame, PHASE_FINISHED, PHASE_WAITING
 from checkers_ai import get_ai_move
-from persist import save, flush, MAX_AGE
+from persist import save, flush as _persist_flush, MAX_AGE
 from auth import validate_init_data, issue_session, validate_session
 import config
 
 from registry import REGISTRIES, STATE_LOCK as _state_lock
+
+_flush_scope = threading.local()
+
+
+def flush():
+    """Defer synchronous disk flushes until the API state lock is released."""
+    if getattr(_flush_scope, "defer", False):
+        _flush_scope.pending = True
+        return None
+    return _persist_flush()
+
+
+def _run_locked(handler_call):
+    """Run a handler under STATE_LOCK, then perform any requested flush outside it."""
+    if getattr(_flush_scope, "defer", False):
+        with _state_lock:
+            return handler_call()
+    _flush_scope.defer = True
+    _flush_scope.pending = False
+    try:
+        with _state_lock:
+            result = handler_call()
+        should_flush = _flush_scope.pending
+    finally:
+        _flush_scope.defer = False
+        _flush_scope.pending = False
+    if should_flush:
+        _persist_flush()
+    return result
 
 from notifications import (
     _enqueue_notifications,
@@ -35,6 +64,11 @@ from strip import send_strip_photo_to_winner, STRIP_LOSE_CAPTIONS
 import stats as _stats
 
 logger = logging.getLogger(__name__)
+_stake_delivery_wakeup = threading.Event()
+_stake_delivery_worker_started = False
+_stake_delivery_worker_lock = threading.Lock()
+_message_wall_clock = time.time
+_message_monotonic_clock = time.monotonic
 
 # All game sets live in a single registry (see registry.py). These aliases keep
 # the existing handler code unchanged while making the registry the sole owner
@@ -55,6 +89,53 @@ bg_games = bg.games
 bg_player_games = bg.player_games
 durak_games = dk.games
 durak_player_games = dk.player_games
+
+_ACTIVE_GAME_REGISTRIES = (
+    ('sea_battle', games), ('poker_dice', pd_games), ('checkers', checkers_games),
+    ('backgammon', bg_games), ('durak', durak_games),
+)
+_ACTIVE_GAME_MAPS = dict(_ACTIVE_GAME_REGISTRIES)
+_active_games_by_uid = {}
+_active_games_index_ready = False
+
+
+def _active_game_type(games_dict):
+    for game_type, registered_games in _ACTIVE_GAME_REGISTRIES:
+        if games_dict is registered_games:
+            return game_type
+    return None
+
+
+def _index_active_game(game_type, game):
+    if not game_type or not game:
+        return
+    entry = (game_type, game.code)
+    for uid in (getattr(game, 'player1_id', None), getattr(game, 'player2_id', None)):
+        if uid:
+            _active_games_by_uid.setdefault(str(uid), {}).setdefault(entry, None)
+
+
+def _unindex_active_game(game_type, game):
+    if not game_type or not game:
+        return
+    entry = (game_type, game.code)
+    for uid in (getattr(game, 'player1_id', None), getattr(game, 'player2_id', None)):
+        if not uid:
+            continue
+        indexed = _active_games_by_uid.get(str(uid))
+        if indexed is not None:
+            indexed.pop(entry, None)
+            if not indexed:
+                _active_games_by_uid.pop(str(uid), None)
+
+
+def _rebuild_active_games_index():
+    global _active_games_index_ready
+    _active_games_by_uid.clear()
+    for game_type, registered_games in _ACTIVE_GAME_REGISTRIES:
+        for game in registered_games.values():
+            _index_active_game(game_type, game)
+    _active_games_index_ready = True
 
 # Guards all shared in-memory game dictionaries. The HTTP server thread and
 # the bot's asyncio thread both access these, so mutations must be serialized to
@@ -229,6 +310,7 @@ def _register_new_game(games_dict, player_games_dict, game, state):
     """Store a freshly created game, map its creator, persist, and return it."""
     games_dict[game.code] = game
     player_games_dict[str(game.player1_id)] = game.code
+    _index_active_game(_active_game_type(games_dict), game)
     save()
     return {"ok": True, "code": game.code, "state": state}
 
@@ -255,6 +337,7 @@ def _join_game(games_dict, player_games_dict, code, uid, text, event, state_fn, 
         game.phase = "roll"
         game.reset_first_roll()
     player_games_dict[str(uid)] = code
+    _index_active_game(_active_game_type(games_dict), game)
     _mark_active(game, uid)
     save()
     return (
@@ -276,13 +359,15 @@ def _state_game(games_dict, code, uid, state_fn):
     return {"ok": True, "state": state}
 
 
-def _surrender_game(games_dict, player_games_dict, code, uid, text, event, game_type):
+def _surrender_game(games_dict, player_games_dict, code, uid, text, event, game_type,
+                    state_fn=None):
     """Shared surrender handler; finished games remain available through TTL."""
     game, err = _get_game(games_dict, code, uid)
     if err:
         return err
     if game.phase == 'finished':
-        return {"ok": True, "state": game.get_state(uid), "already_finished": True}, []
+        make_state = state_fn or (lambda g, u: g.get_state(u))
+        return {"ok": True, "state": make_state(game, uid), "already_finished": True}, []
     st = game.surrender(uid)
     if st is None:
         return {"error": "invalid_surrender"}
@@ -291,6 +376,20 @@ def _surrender_game(games_dict, player_games_dict, code, uid, text, event, game_
     pending = _notify_opponent(game, uid, text, event, force=True)
     save()
     return {"ok": True, "state": st}, pending
+
+
+def _expired_session_for_verified_init_data(token, init_data):
+    """Recover an expired signed session only when fresh signed initData
+    proves the same Telegram uid. A passed absolute deadline starts a new
+    seven-day session on the explicit /api/session renewal path.
+    """
+    if not init_data:
+        return None
+    session, _ = validate_session(
+        token, config.BOT_TOKEN, allow_expired=True, allow_deadline_expired=True
+    )
+    verified_uid = validate_init_data(init_data, config.BOT_TOKEN)
+    return session if session and verified_uid == session['uid'] else None
 
 
 def _authenticate(data):
@@ -318,13 +417,16 @@ def _authenticate(data):
     if data.get('session_token'):
         session, error = validate_session(data['session_token'], config.BOT_TOKEN)
         if session:
+            # When fresh Telegram initData is present it identifies the active
+            # Mini App user. Do not let a cached session survive an account switch.
+            init_uid = validate_init_data(data.get('init_data', ''), config.BOT_TOKEN)
+            if init_uid is not None and init_uid != session['uid']:
+                return None
             return session['uid']
         if error == 'session_expired' and data.get('init_data'):
-            expired, expired_error = validate_session(
-                data['session_token'], config.BOT_TOKEN, allow_expired=True
-            )
-            verified_uid = validate_init_data(data['init_data'], config.BOT_TOKEN)
-            if not expired_error and expired and verified_uid == expired['uid']:
+            expired = _expired_session_for_verified_init_data(
+                data['session_token'], data['init_data'])
+            if expired:
                 return expired['uid']
         return None
     init_data = data.get("init_data", "")
@@ -349,7 +451,7 @@ def _pop_in_game_messages(game, uid):
     return received
 
 
-def as_dict(game, uid):
+def as_dict(game, uid, include_messages=True):
     pnum = game.player_num(uid) if not game.solo else 1
     own = game.board_for(uid)
     opp = game.opponent_board(uid)
@@ -361,10 +463,10 @@ def as_dict(game, uid):
         "solo": game.solo,
         "strip": game.strip,
         "difficulty": game.difficulty,
-        # The strip stake photos are committed before the game starts.
-        # Each player sees their own stake (strip_stake); the winner also
-        # sees the loser's stake (opp_stake) once the loser is sunk.
-        "strip_stake": game.strip_stakes.get(pnum, "") if game.strip else "",
+        # During polling clients only need to know whether their stake exists.
+        # Keep the image bytes out of every active-state response; reveal the
+        # opponent's actual image only after that board is sunk below.
+        "strip_stake": bool(game.strip_stakes.get(pnum, "")) if game.strip else False,
         "opp_stake": (game.strip_stakes.get(3 - pnum, "") if (game.strip and opp.all_sunk()) else ""),
         "phase": game.phase,
         "turn": game.turn,
@@ -391,7 +493,7 @@ def as_dict(game, uid):
         "ships_list": list(ships_list),
         "own_mines": [list(m) for m in own.mines],
         "mine_placed": len(own.mines) > 0,
-        "messages": _pop_in_game_messages(game, uid),
+        "messages": _pop_in_game_messages(game, uid) if include_messages else [],
     }
 
 def new_solo(uid, strip=False, difficulty=DEFAULT_DIFFICULTY):
@@ -476,6 +578,7 @@ def place_auto(uid, code):
     board = game.board_for(uid)
     board.grid = [[EMPTY for _ in range(SIZE)] for _ in range(SIZE)]
     board.ships = []
+    board._ship_by_cell = {}
     board.mines = []
     if game.strip:
         auto_place_strip_ships(board)
@@ -557,11 +660,14 @@ def _handle_join(data, uid, code):
         return {"ok": False, "error": "cannot_join_own_game"}
     if game.player2_id == uid:
         return {"ok": True, "state": as_dict(game, uid), "already_joined": True}
+    if game.phase == "finished":
+        return {"ok": False, "error": "finished"}
     if game.player2_id is not None:
         return {"ok": False, "error": "full"}
     game.player2_id = uid
     game.phase = "placing"
     player_games[str(uid)] = code
+    _index_active_game('sea_battle', game)
     _mark_active(game, uid)
     save()
     return (
@@ -611,9 +717,13 @@ def _handle_shoot(data, uid, code):
             winner_id = game.player2_id if game.board1.all_sunk() else game.player1_id
             loser_stake = game.strip_stakes.get(game.player_num(loser_id), "")
             if loser_stake and winner_id:
-                caption = STRIP_LOSE_CAPTIONS.get(data.get('lang'), STRIP_LOSE_CAPTIONS['ru'])
-                pending_stake = (winner_id, loser_stake, caption)
-    save()
+                caption = _strip_lose_caption(data.get('lang'))
+                pending_stake = _queue_stake_delivery(game, winner_id, loser_stake, caption)
+    if game and game.phase == 'finished':
+        game.bot_pending_first = False
+        flush()
+    else:
+        save()
     return {"ok": True, "result": result, "state": state}, pending_stake, pending_notifications
 
 
@@ -751,7 +861,7 @@ def _handle_bot_opening_shot(data, uid, code):
     if _check_game_over(game):
         _record_match_stats("sea_battle", game)
     _mark_active(game, uid)
-    save()
+    flush() if game.phase == 'finished' else save()
     return {"ok": True, "state": as_dict(game, uid), "bot_shots": bot_shots}
 
 
@@ -772,7 +882,7 @@ def _handle_rematch(data, uid, code):
     if restarted is None:
         return {"error": "invalid_rematch"}
     _mark_active(game, uid)
-    state = as_dict(game, uid)
+    state = as_dict(game, uid, include_messages=False)
     if game.solo:
         pending = []
     elif restarted:
@@ -878,6 +988,7 @@ def _handle_surrender(data, uid, code):
         own._mark_dead_zone(ship)
     game.phase = "finished"
     game.finished_at = time.time()
+    game.bot_pending_first = False
     game.rematch = {1: False, 2: False}
     # Record the surrendering player as the loser directly, rather than via
     # _record_match_stats' board-state check: all_sunk() intentionally
@@ -898,16 +1009,17 @@ def _handle_surrender(data, uid, code):
         winner_id = game.opponent_id(uid)
         loser_stake = game.strip_stakes.get(game.player_num(uid), "")
         if loser_stake and winner_id:
-            user_lang = data.get("lang", "ru")
-            caption = STRIP_LOSE_CAPTIONS.get(user_lang, STRIP_LOSE_CAPTIONS['ru'])
-            pending_stake = (winner_id, loser_stake, caption)
-    save()
+            caption = _strip_lose_caption(data.get("lang", "ru"))
+            pending_stake = _queue_stake_delivery(game, winner_id, loser_stake, caption)
+    flush()
     return {"ok": True, "state": state}, pending_stake, pending
 
 
 def _handle_message_opponent(data, uid, code):
     """Send a short Telegram notification to the opponent in a live game."""
     game_type = data.get("game", "sea_battle")
+    if not isinstance(game_type, str):
+        return {"ok": False, "error": "unknown_game"}
     game_sets = {
         "sea_battle": games,
         "poker_dice": pd_games,
@@ -936,17 +1048,35 @@ def _handle_message_opponent(data, uid, code):
         return {"error": "empty_message"}
 
     last_sent = getattr(game, "last_message_sent", {})
-    now = time.time()
-    if now - last_sent.get(str(uid), 0) < 3:
-        return {"error": "message_rate_limited"}
+    now = _message_wall_clock()
+    uid_key = str(uid)
+    last_sent_mono = getattr(game, 'last_message_sent_mono', {})
+    mono_now = _message_monotonic_clock()
+    previous_mono = last_sent_mono.get(uid_key) if isinstance(last_sent_mono, dict) else None
+    previous_wall = last_sent.get(uid_key, 0)
+    if type(previous_mono) in (int, float):
+        if mono_now - previous_mono < 3:
+            return {"error": "message_rate_limited"}
+    else:
+        wall_age = now - previous_wall
+        # A persisted wall-clock timestamp can be in the future after NTP or
+        # manual clock rollback. Treat that old value as stale once; runtime
+        # enforcement below uses monotonic time and cannot lock out forever.
+        if 0 <= wall_age < 3:
+            return {"error": "message_rate_limited"}
     recipient = game.opponent_id(uid) if hasattr(game, "opponent_id") else (
         game.player2_id if uid == game.player1_id else game.player1_id
     )
     game.in_game_messages = getattr(game, "in_game_messages", [])
     if len(game.in_game_messages) >= 50:
         return {"error": "message_queue_full"}
-    last_sent[str(uid)] = now
+    last_sent[uid_key] = now
     game.last_message_sent = last_sent
+    if not isinstance(last_sent_mono, dict):
+        last_sent_mono = game.last_message_sent_mono = {}
+    else:
+        game.last_message_sent_mono = last_sent_mono
+    last_sent_mono[uid_key] = mono_now
     game.in_game_messages.append({
         "recipient": recipient,
         "text": message,
@@ -1040,7 +1170,18 @@ def _handle_pd_roll(data, uid, code):
     game, err = _get_game(pd_games, code, uid)
     if err:
         return err
+    expected_rolls = data.get('expected_rolls_left')
+    if expected_rolls is not None:
+        pnum = game.player_num(uid)
+        current_rolls = game.players[pnum]['rolls'] if pnum in game.players else None
+        if type(expected_rolls) is not int or expected_rolls != current_rolls:
+            return {"ok": False, "error": "stale_roll",
+                    "state": game.get_state(pnum) if pnum in game.players else None}
     keep = data.get("keep", [])
+    if (not isinstance(keep, list)
+            or any(type(index) is not int or index not in range(5) for index in keep)
+            or len(set(keep)) != len(keep)):
+        return {"error": "invalid_keep"}
     st = game.roll(uid, keep)
     if st is None:
         return {"error": "invalid_roll"}
@@ -1071,8 +1212,6 @@ def _handle_pd_score(data, uid, code):
             pending = []
     else:
         pending = []
-    if game.phase == 'finished':
-        _evict_game(code, pd_games, pd_player_games)
     save()
     return {"ok": True, "state": st}, pending
 
@@ -1094,29 +1233,40 @@ def _handle_pd_bot_turn(data, uid, code):
         if game.player_num(uid) != 1:
             return {"error": "not_in_game"}
         can_play = game.solo and game.phase == 'playing' and game.turn == 2
+        if can_play and getattr(game, '_pd_bot_turn_inflight', False):
+            return {"ok": True, "state": game.get_state(1), "bot_pending": True}
+        if can_play:
+            game._pd_bot_turn_inflight = True
+
+    try:
         plan = game.prepare_bot_play() if can_play else None
+        if plan is not None:
+            plan = game.compute_bot_play(plan)
 
-    if plan is not None:
-        plan = game.compute_bot_play(plan)
-
-    with _state_lock:
-        game = pd_games.get(code)
-        if game is None:
-            return {"ok": True, "state": None}
-        # Re-validate: nothing else can touch a solo game's bot turn, but the
-        # game could have been surrendered/evicted while we were computing.
-        if can_play and game.solo and game.phase == 'playing' and game.turn == 2:
-            if plan is not None:
-                game.commit_bot_play(plan)
-            else:
-                game._advance_turn(2)
-        st = game.get_state(1)
-        _mark_active(game, uid)
-        if game.phase == 'finished':
-            _record_match_stats("poker_dice", game)
-            _evict_game(code, pd_games, pd_player_games)
-        save()
-        return {"ok": True, "state": st}
+        with _state_lock:
+            current = pd_games.get(code)
+            if current is None:
+                return {"ok": True, "state": None}
+            # Re-validate: nothing else can touch a solo game's bot turn, but the
+            # game could have been surrendered/evicted while we were computing.
+            finished_now = False
+            if can_play and current.solo and current.phase == 'playing' and current.turn == 2:
+                was_finished = current.phase == 'finished'
+                if plan is not None:
+                    current.commit_bot_play(plan)
+                else:
+                    current._advance_turn(2)
+                finished_now = not was_finished and current.phase == 'finished'
+            st = current.get_state(1)
+            _mark_active(current, uid)
+            if finished_now:
+                _record_match_stats("poker_dice", current)
+            save()
+            return {"ok": True, "state": st}
+    finally:
+        with _state_lock:
+            if 'game' in locals() and pd_games.get(code) is game:
+                game._pd_bot_turn_inflight = False
 
 
 def _handle_pd_bot_keep(data, uid, code):
@@ -1190,6 +1340,7 @@ def _handle_pd_surrender(data, uid, code):
     return _surrender_game(
         pd_games, pd_player_games, code, uid,
         "🎲 Друг сдался в Покерных костях.", "surrender", "poker_dice",
+        state_fn=lambda g, u: g.get_state(g.player_num(u)) if g.player_num(u) is not None else None,
     )
 
 
@@ -1215,38 +1366,33 @@ def _handle_active_games(data, uid, code):
     if not uid:
         return {"error": "no uid"}
     games_list = []
-
-    # Scan all games dicts for games involving this player, instead of relying
-    # on the single-code-per-player mapping that gets overwritten on new game.
-    for sb_code, g in games.items():
-        if uid != g.player1_id and uid != g.player2_id:
+    if not _active_games_index_ready:
+        _rebuild_active_games_index()
+    for game_type, game_code in _active_games_by_uid.get(str(uid), {}):
+        g = _ACTIVE_GAME_MAPS[game_type].get(game_code)
+        if g is None:
             continue
-        own = g.board_for(uid)
-        opp = g.opponent_board(uid)
-        if not own.all_sunk() and not opp.all_sunk():
-            _add_active_game(games_list, 'sea_battle', sb_code, g, g.current_player() == uid)
-
-    for pd_code, g in pd_games.items():
-        pnum = g.player_num(uid)
-        if pnum:
-            _add_active_game(games_list, 'poker_dice', pd_code, g, g.turn == pnum)
-
-    for ck_code, g in checkers_games.items():
-        color = g.player_color(uid)
-        if color is not None:
-            _add_active_game(games_list, 'checkers', ck_code, g, g.turn == color)
-
-    for bg_code, g in bg_games.items():
-        color = g.player_color(uid)
-        if color is not None:
-            _add_active_game(games_list, 'backgammon', bg_code, g, g.turn == color)
-
-    for dk_code, g in durak_games.items():
-        if g.phase == PHASE_FINISHED:
-            continue
-        pnum = g._member(uid)
-        if pnum is not None:
-            _add_active_game(games_list, 'durak', dk_code, g, g.is_action_player(pnum))
+        if game_type == 'sea_battle':
+            own = g.board_for(uid)
+            opp = g.opponent_board(uid)
+            if not own.all_sunk() and not opp.all_sunk():
+                _add_active_game(games_list, game_type, game_code, g, g.current_player() == uid)
+        elif game_type == 'poker_dice':
+            pnum = g.player_num(uid)
+            if pnum:
+                _add_active_game(games_list, game_type, game_code, g, g.turn == pnum)
+        elif game_type == 'checkers':
+            color = g.player_color(uid)
+            if color is not None:
+                _add_active_game(games_list, game_type, game_code, g, g.turn == color)
+        elif game_type == 'backgammon':
+            color = g.player_color(uid)
+            if color is not None:
+                _add_active_game(games_list, game_type, game_code, g, g.turn == color)
+        elif game_type == 'durak' and g.phase != PHASE_FINISHED:
+            pnum = g._member(uid)
+            if pnum is not None:
+                _add_active_game(games_list, game_type, game_code, g, g.is_action_player(pnum))
 
     try:
         offset = max(0, int(data.get('offset', 0)))
@@ -1271,6 +1417,65 @@ def _handle_reset_stats(data, uid, code):
     _stats.reset_stats(uid)
     save()
     return {"ok": True, "stats": _stats.get_stats(uid)}
+
+
+def _strip_lose_caption(lang):
+    """Choose a known caption language without hashing untrusted input."""
+    return STRIP_LOSE_CAPTIONS.get(lang, STRIP_LOSE_CAPTIONS['ru']) if isinstance(lang, str) else STRIP_LOSE_CAPTIONS['ru']
+
+
+def _queue_stake_delivery(game, winner_id, photo, caption):
+    finished_at = getattr(game, 'finished_at', 0)
+    delivery_id = f"{game.code}:{int(finished_at or time.time())}:{winner_id}"
+    game.stake_delivery_pending = {
+        'id': delivery_id, 'winner_id': int(winner_id),
+        'photo': photo, 'caption': caption,
+    }
+    _stake_delivery_wakeup.set()
+    return winner_id, photo, caption
+
+
+def _deliver_stake_record(game, record):
+    try:
+        sent = send_strip_photo_to_winner(
+            record['winner_id'], record['photo'], record['caption'])
+    except Exception:
+        logger.exception("Failed to deliver stake photo")
+        return False
+    if not sent:
+        return False
+    with _state_lock:
+        current = games.get(game.code)
+        pending = getattr(current, 'stake_delivery_pending', None) if current else None
+        if isinstance(pending, dict) and pending.get('id') == record.get('id'):
+            current.stake_delivery_pending = None
+            flush()
+    return True
+
+
+def _stake_delivery_worker():
+    while True:
+        with _state_lock:
+            pending = [(game, dict(game.stake_delivery_pending))
+                       for game in games.values()
+                       if isinstance(getattr(game, 'stake_delivery_pending', None), dict)]
+        for game, record in pending:
+            _deliver_stake_record(game, record)
+        _stake_delivery_wakeup.wait(30)
+        _stake_delivery_wakeup.clear()
+
+
+def start_stake_delivery_worker():
+    """Retry durable strip stake deliveries restored from persistence."""
+    global _stake_delivery_worker_started
+    with _stake_delivery_worker_lock:
+        if _stake_delivery_worker_started:
+            _stake_delivery_wakeup.set()
+            return
+        _stake_delivery_worker_started = True
+        thread = threading.Thread(target=_stake_delivery_worker,
+                                  name='strip-stake-delivery', daemon=True)
+        thread.start()
 
 
 def _handle_resolve_code(data, uid, code):
@@ -1301,6 +1506,8 @@ def _handle_checkers_new_solo(data, uid, code):
 
 def _do_checkers_new_solo(data, uid):
     difficulty = data.get("difficulty", DEFAULT_DIFFICULTY)
+    if type(difficulty) is not int or difficulty not in (1, 2, 3, 4):
+        return {"error": "invalid_difficulty"}
     c = generate_unique_code(CheckersGame.generate_code, checkers_games)
     game = CheckersGame(c, uid, solo=True, difficulty=difficulty)
     game.phase = "roll"
@@ -1321,6 +1528,7 @@ def _do_checkers_new_multi(data, uid):
 
 def _evict_game(code, games_dict, player_games_dict):
     game = games_dict.pop(code, None)
+    _unindex_active_game(_active_game_type(games_dict), game)
     if game is None:
         for key in [key for key, value in player_games_dict.items() if value == code]:
             player_games_dict.pop(key, None)
@@ -1370,7 +1578,7 @@ def _handle_checkers_roll_first(data, uid, code):
     save()
     pending = []
     # In solo, if the bot won the roll it needs to move first
-    needs_bot_turn = bool(game.solo and game.phase == "playing" and game.turn == BLACK)
+    needs_bot_turn = _checkers_bot_to_move(game)
     if res.get("winner"):
         pending = _notify_recipient(
             game, game.current_player, "♟ Ваш ход в Шашках.", "started")
@@ -1403,7 +1611,8 @@ def _handle_checkers_reroll_first(data, uid, code):
             pending = _notify_recipient(
                 game, game.current_player, "♟ Ваш ход в Шашках.", "started")
         return ({"ok": True, "state": game.get_state(uid), "roll": res,
-                 "roll_resolved": bool(res.get("winner"))}, pending)
+                 "roll_resolved": bool(res.get("winner")),
+                 "needs_bot_turn": _checkers_bot_to_move(game)}, pending)
     _mark_active(game, uid)
     save()
     return {"ok": True, "state": game.get_state(uid)}
@@ -1421,6 +1630,12 @@ def _checkers_ai_difficulty(game):
     deeper still; the effective depth is also capped by the time budget.
     """
     return {1: 1, 2: 4, 3: 9, 4: 12}.get(game.difficulty, 4)
+
+
+def _checkers_bot_to_move(game):
+    """Whether the solo bot owns the current color after the opening roll."""
+    bot_color = game.player_color(0) if game.solo else None
+    return bool(game.phase == "playing" and bot_color is not None and game.turn == bot_color)
 
 
 def _handle_checkers_move(data, uid, code):
@@ -1454,7 +1669,6 @@ def _handle_checkers_move(data, uid, code):
         state = game.get_state(uid)
         _mark_active(game, uid)
         pending = _notify_opponent(game, uid, "♟ Игра в Шашки окончена.", "finished", force=True)
-        _evict_game(code, checkers_games, checkers_player_games)
         flush()
         return {"ok": True, "state": state, "finished": True}, pending
 
@@ -1485,13 +1699,14 @@ def _handle_checkers_move(data, uid, code):
 
     finished = game.make_move(winning_move)
 
-    # Get player_state AFTER the move for immediate UI feedback. When the game ends,
-    # return None so the client immediately shows the finished popup instead of
-    # trying to render a board state that doesn't represent the player's turn.
-    player_state = game.get_state(uid) if not finished else None
+    # Both response fields describe the same post-move board: the client uses
+    # player_state for immediate feedback and state for the normal refresh.
+    # Build it once; when finished, player_state remains None so the client
+    # doesn't render the intermediate board before showing the result.
+    state = game.get_state(uid)
+    player_state = state if not finished else None
 
     if finished:
-        _evict_game(code, checkers_games, checkers_player_games)
         _record_match_stats("checkers", game)
     _mark_active(game, uid)
     if finished:
@@ -1500,17 +1715,17 @@ def _handle_checkers_move(data, uid, code):
         pending = _notify_opponent(game, uid, "♟ Ваш ход в Шашках.", f"move:{game.last_move}")
     else:
         pending = []
-    save()
+    flush() if finished else save()
     return ({
         "ok": True,
-        "state": game.get_state(uid),
+        "state": state,
         "player_state": player_state,
         "finished": finished,
         # bot_move is no longer computed synchronously here; kept as None for
         # API-shape compatibility with older clients. New clients see
         # needs_bot_turn and call /api/checkers_bot_turn right after this.
         "bot_move": None,
-        "needs_bot_turn": bool(game.solo and not finished and game.turn == BLACK),
+        "needs_bot_turn": bool(not finished and _checkers_bot_to_move(game)),
     }, pending)
 
 
@@ -1540,7 +1755,10 @@ def _handle_checkers_bot_turn(data, uid, code):
         # After the opening roll the winner is always WHITE, so the bot may be
         # WHITE (it won) or BLACK (the human won). The bot only plays when it's
         # the bot's turn, i.e. when `turn` matches the bot's colour.
-        bot_color = opponent(color)
+        # Slot identities may swap when the bot wins the opening roll.
+        bot_color = game.player_color(0)
+        if bot_color is None:
+            return {"ok": True, "state": game.get_state(uid), "finished": False, "bot_move": None}
         if game.turn != bot_color:
             return {"ok": True, "state": game.get_state(uid), "finished": False, "bot_move": None}
         # Defensive copy: cheap for an 8x8 board, and guarantees the search
@@ -1577,7 +1795,6 @@ def _handle_checkers_bot_turn(data, uid, code):
             }
 
         if finished:
-            _evict_game(code, checkers_games, checkers_player_games)
             _record_match_stats("checkers", game)
         _mark_active(game, uid)
         if finished:
@@ -1594,6 +1811,11 @@ def _handle_checkers_bot_turn(data, uid, code):
 
 
 def _handle_checkers_surrender(data, uid, code):
+    game, err = _get_game(checkers_games, code, uid)
+    if err:
+        return err
+    if not game.solo and game.player2_id is None:
+        return {"error": "opponent_not_joined"}
     return _surrender_game(
         checkers_games, checkers_player_games, code, uid,
         "♟ Друг сдался в Шашках.", "surrender", "checkers",
@@ -1647,6 +1869,7 @@ def _do_bg_new_multi(data, uid):
     variant = data.get("variant", "short")
     c = generate_unique_code(BGGame.generate_code, bg_games)
     game = BGGame(c, uid, variant=variant)
+    game.phase = "waiting"
     return _register_new_game(bg_games, bg_player_games, game, game.get_state(uid))
 
 def _handle_bg_join(data, uid, code):
@@ -1793,11 +2016,10 @@ def _handle_bg_move(data, uid, code):
         _record_match_stats("backgammon", game)
         pending = _notify_opponent(game, uid, "🎲 Игра в Нарды окончена.", "finished", force=True)
     elif not game.solo and game.turn != (1 if uid == game.player1_id else -1):
-        pending = _notify_opponent(game, uid, "🎲 Ваш ход в Нардах.", f"move:{uid}")
+        pending = _notify_opponent(
+            game, uid, "🎲 Ваш ход в Нардах.", f"move:{uid}:{game.visual_seq}")
     else:
         pending = []
-    if game.phase == 'finished':
-        _evict_game(code, bg_games, bg_player_games)
     save()
     return {"ok": True, "state": st, "needs_bot_turn": needs_bot_turn}, pending
 
@@ -1816,7 +2038,6 @@ def _handle_bg_bot_turn(data, uid, code):
     _mark_active(game, uid)
     if game.phase == 'finished':
         _record_match_stats("backgammon", game)
-        _evict_game(code, bg_games, bg_player_games)
     save()
     return {"ok": True, "state": st}
 
@@ -1855,10 +2076,11 @@ def _check_durak_revision(data, game):
 
 
 def _durak_result(game, pnum, extra=None):
+    state = game.get_state(pnum, needs_bot_player=2 if game.solo else None)
     result = {
         "ok": True,
-        "state": game.get_state(pnum),
-        "needs_bot_turn": bool(game.solo and game._needs_bot(2)),
+        "state": state,
+        "needs_bot_turn": bool(game.solo and state.get("needs_bot_turn")),
     }
     if extra:
         result.update(extra)
@@ -1894,8 +2116,9 @@ def _handle_durak_new_solo(data, uid, code):
     rng = _durak_rng_factory() if _durak_rng_factory else None
     game = DurakGame(c, uid, solo=True, difficulty=difficulty, rng=rng)
     game.start(uid)
-    result = _register_new_game(durak_games, durak_player_games, game, game.get_state(1))
-    result["needs_bot_turn"] = bool(game.solo and game._needs_bot(2))
+    state = game.get_state(1, needs_bot_player=2)
+    result = _register_new_game(durak_games, durak_player_games, game, state)
+    result["needs_bot_turn"] = bool(state.get("needs_bot_turn"))
     return result
 
 
@@ -1923,6 +2146,7 @@ def _handle_durak_join(data, uid, code):
         return {"error": "full"}
     game.player2_id = uid
     durak_player_games[str(uid)] = code
+    _index_active_game('durak', game)
     state = game.start(uid)
     _mark_active(game, uid)
     save()
@@ -1936,8 +2160,7 @@ def _handle_durak_state(data, uid, code):
     if err:
         return err
     _mark_active(game, uid)
-    state = game.get_state(pnum)
-    state["needs_bot_turn"] = bool(game.solo and game._needs_bot(2))
+    state = game.get_state(pnum, needs_bot_player=2 if game.solo else None)
     state["messages"] = _pop_in_game_messages(game, uid)
     return {"ok": True, "state": state}
 
@@ -2207,6 +2430,8 @@ def handle_api(path, body, client_ip=None):
         data = {}
     if not isinstance(data, dict):
         return {"error": "invalid_request"}
+    if path in ("/api/new_solo", "/api/new_multi") and "strip" in data and type(data["strip"]) is not bool:
+        return {"error": "invalid_strip"}
     code = data.get("code")
     if code is not None and not isinstance(code, str):
         return {"error": "invalid_code"}
@@ -2232,15 +2457,24 @@ def handle_api(path, body, client_ip=None):
         if data.get('session_token'):
             session, error = validate_session(data['session_token'], config.BOT_TOKEN)
             if error == 'session_expired' and data.get('init_data'):
-                expired_session, expired_error = validate_session(data['session_token'], config.BOT_TOKEN, allow_expired=True)
-                verified_uid = validate_init_data(data['init_data'], config.BOT_TOKEN)
-                if not expired_error and verified_uid == expired_session['uid']:
+                expired_session = _expired_session_for_verified_init_data(
+                    data['session_token'], data['init_data'])
+                if expired_session:
                     session, error = expired_session, None
             if error:
                 if error == 'auth_failed' and _rate_limit_exceeded('auth_failed', client_ip, AUTH_FAILURE_MAX_PER_WINDOW):
                     return {'error': 'rate_limited'}
                 return {'error': error}
-            result = issue_session(session['uid'], config.BOT_TOKEN, session['deadline'])
+            fresh_uid = validate_init_data(data.get('init_data', ''), config.BOT_TOKEN) if data.get('init_data') else None
+            if fresh_uid is not None and fresh_uid != session['uid']:
+                result = issue_session(fresh_uid, config.BOT_TOKEN)
+                return {'ok': True, 'session': result} if result else {'error': 'session_expired'}
+            deadline = session['deadline']
+            if deadline <= int(time.time()):
+                # The old absolute session has expired. Fresh signed initData
+                # was checked above, so this is a new authenticated session.
+                deadline = None
+            result = issue_session(session['uid'], config.BOT_TOKEN, deadline)
         else:
             uid = validate_init_data(data.get('init_data', ''), config.BOT_TOKEN)
             if uid is None:
@@ -2304,18 +2538,30 @@ def handle_api(path, body, client_ip=None):
         # game is evicted right after that delivery attempt (success or not)
         # instead of being left in memory/persist.json indefinitely.
         try:
-            with _state_lock:
+            def _run_stake_handler():
                 response, pending_stake, pending_notifications = handler(data, uid, code)
+                # Commit queue order in the same order as the state mutations.
+                # This is non-blocking (put_nowait); Telegram delivery remains
+                # in the background worker after this request releases the lock.
+                _enqueue_notifications(pending_notifications)
+                return response, pending_stake, pending_notifications
+
+            response, pending_stake, pending_notifications = _run_locked(
+                _run_stake_handler)
         except Exception as exc:
             logger.exception("Unhandled error in %s: %s", path, exc)
             return {"error": "internal"}
-        _enqueue_notifications(pending_notifications)
         if pending_stake:
             winner_id, photo, caption = pending_stake
-            try:
-                send_strip_photo_to_winner(winner_id, photo, caption)
-            except Exception:
-                logger.exception("Failed to deliver stake photo")
+            game = games.get(code)
+            record = getattr(game, 'stake_delivery_pending', None) if game else None
+            if isinstance(record, dict):
+                _deliver_stake_record(game, dict(record))
+            else:
+                try:
+                    send_strip_photo_to_winner(winner_id, photo, caption)
+                except Exception:
+                    logger.exception("Failed to deliver stake photo")
             # Keep the finished game in memory so both players can opt into a
             # rematch on the same code (the game is still persisted and pruned
             # after 24h like every other finished game).
@@ -2324,17 +2570,21 @@ def handle_api(path, body, client_ip=None):
 
     if path in NOTIFY_PATHS:
         try:
-            with _state_lock:
+            def _run_notify_handler():
                 result, pending_notifications = _split_notification_result(handler(data, uid, code))
+                # Serialize the non-blocking queue insertion with the state
+                # transition so a later turn/surrender event cannot overtake.
+                _enqueue_notifications(pending_notifications)
+                return result
+
+            result = _run_locked(_run_notify_handler)
         except Exception as exc:
             logger.exception("Unhandled error in %s: %s", path, exc)
             return {"error": "internal"}
-        _enqueue_notifications(pending_notifications)
         return result
 
-    with _state_lock:
-        try:
-            return handler(data, uid, code)
-        except Exception as exc:  # defensive: never let a handler crash the HTTP handler
-            logger.exception("Unhandled error in %s: %s", path, exc)
-            return {"error": "internal"}
+    try:
+        return _run_locked(lambda: handler(data, uid, code))
+    except Exception as exc:  # defensive: never let a handler crash the HTTP handler
+        logger.exception("Unhandled error in %s: %s", path, exc)
+        return {"error": "internal"}

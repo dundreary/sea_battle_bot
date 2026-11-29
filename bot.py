@@ -1,6 +1,7 @@
 import os
 import logging
 import re
+import html
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from telegram.ext import ContextTypes
@@ -58,10 +59,26 @@ SHARE_L10N = {
     'uk': '- Код гри: <b>{}</b>\n\nВідкрийте гру та натисніть « Ввести код»',
     'en': '- Game code: <b>{}</b>\n\nOpen the game and tap « Enter Code»',
 }
+SHARE_INVALID_L10N = {
+    'ru': 'Некорректный код игры.',
+    'uk': 'Некоректний код гри.',
+    'en': 'Invalid game code.',
+}
+
+
+def format_shared_game_code(data, language):
+    if not isinstance(data, str):
+        return None
+    code = data.strip().upper()
+    if not re.fullmatch(r'[A-Z0-9]{4,8}', code):
+        return None
+    template = SHARE_L10N.get(language, SHARE_L10N['ru'])
+    return template.format(html.escape(code))
 
 async def web_app_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    data = update.message.web_app_data.data.strip().upper()
     user = update.effective_user
     lc = _lang_code(user)
-    share = SHARE_L10N.get(lc, SHARE_L10N['ru']).format(data)
+    share = format_shared_game_code(update.message.web_app_data.data, lc)
+    if share is None:
+        share = SHARE_INVALID_L10N.get(lc, SHARE_INVALID_L10N['ru'])
     await update.message.reply_text(share, parse_mode="HTML")

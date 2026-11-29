@@ -1,5 +1,5 @@
 // ---- Poker Dice ----
-let pdCode = null, pdState = null, pdKept = new Set(), pdSeenScore='', pdOpeningPending = false, pdOppRollSpun = '', pdAnimating = false, _pdResultPopupEl = null;
+let pdCode = null, pdState = null, pdKept = new Set(), pdSeenScore='', pdOpeningPending = false, pdOppRollSpun = '', pdAnimating = false, pdRollInFlight = false, _pdResultPopupEl = null;
 let pdOpeningTimer = null;
 let _pdBotOpening = false;
 let _lastPDSig = null, _pdRefreshing = false;
@@ -190,10 +190,7 @@ async function pdShowGame(st){
  }
 
  const rollDecided = st.my_roll != null && st.opp_roll != null && st.my_roll !== st.opp_roll;
- if(st.phase==='roll'|| (rollDecided && !_rollAckShown[pdCode])){
- if(rollDecided && _rollAckShown[pdCode]){
- closeFirstRollPopup();
- } else {
+ if(st.phase==='roll'){
  $('pdScorecardContainer').innerHTML='';
  $('pdScorecardContainer').style.minHeight='';
  setStatus(''+t('rollTitle'),'');
@@ -201,6 +198,18 @@ async function pdShowGame(st){
  showFirstRollPopup(st, 'pdRollFirst', 'pdRerollFirst', { solo: st.solo, code: pdCode, proceedFn: () => { _lastPDSig = null; pdRefreshState(); } });
  return;
  }
+ if(rollDecided && !_rollAckShown[pdCode]){
+  // The opening roll is already resolved server-side. Do not block the
+  // scorecard on the shared popup's 1500ms auto-continue timer; surface the
+  // result as a non-blocking banner while making all 15 categories available.
+  _rollAckShown[pdCode] = true;
+  closeFirstRollPopup();
+  const resultText = {
+   ru: `Вы бросили ${st.my_roll}, соперник — ${st.opp_roll}. ${st.my_turn?'Вы ходите первым.':'Первым ходит соперник.'}`,
+   uk: `Ви кинули ${st.my_roll}, суперник — ${st.opp_roll}. ${st.my_turn?'Ви ходите першими.':'Першим ходить суперник.'}`,
+   en: `You rolled ${st.my_roll}; opponent rolled ${st.opp_roll}. ${st.my_turn?'You go first.':'Opponent goes first.'}`
+  }[lang] || `You rolled ${st.my_roll}; opponent rolled ${st.opp_roll}.`;
+  showRevealBanner(resultText);
  }
  // Clear kept dice when it's a fresh turn, scored, or no rolls left
  if(!st.dice || st.dice.length === 0 || st.scored || (st.rolls_left === 0 && st.my_turn)){
@@ -225,20 +234,23 @@ async function pdShowGame(st){
 
 function pdRenderScorecard(st){
  const cont = $('pdScorecardContainer');
- cont.innerHTML = '';
-
  const categoriesLeft = st.categories_left || [];
+ const sc = st.scorecard || {};
+ const oppSc = st.opponent_scorecard || {};
+ const scAll = st.scorecard_all || {};
+ const oppScAll = st.opponent_scorecard_all || {};
+ const scorecardSig=JSON.stringify([lang,categoriesLeft,sc,oppSc,scAll,oppScAll,
+  st.my_turn,st.scored,!!(st.dice&&st.dice.length),st.bonus,st.upper_sum,
+  st.opponent_bonus,st.opponent_upper_sum,st.total_score,st.opponent_total_score]);
+ if(cont._scorecardSig===scorecardSig)return;
+ cont._scorecardSig=scorecardSig;
+ cont.innerHTML = '';
 
  const table = document.createElement('table');
  table.className = 'pd-scorecard';
  table.id = 'pdScorecardEl';
 
  let html = `<tr><th class="cat-name">${t('pdScorecard')||'Табло'}</th><th class="cat-score">${t('pdScoreBtn')||'Очки'}</th><th class="cat-score" style="color:var(--text-hint)">${t('pdOpp')||'Сопер.'}</th></tr>`;
-
- const sc = st.scorecard || {};
- const oppSc = st.opponent_scorecard || {};
- const scAll = st.scorecard_all || {};
- const oppScAll = st.opponent_scorecard_all || {};
 
  const renderCat = (catId) => {
  const myVal = scAll[catId];
@@ -400,12 +412,13 @@ function pdRenderDice(st){
  if(pdAnimating) return;
  pdAnimating = true;
  const myCode = pdCode;
- stopGamePoll('poker_dice');
  const savedKept = pdKept;
  pdKept = new Set();
 
  const cont = $('pdDice');
- cont.style.minHeight = '';
+ // Reserve the label + dice row height without reading offsetHeight after the
+ // batch of DOM/style writes below (which would force a synchronous layout).
+ cont.style.minHeight = 'calc(36px + min(52px, 14vw))';
   cont.innerHTML = '';
   const label = document.createElement('div');
    label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--color-hit);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
@@ -421,13 +434,6 @@ function pdRenderDice(st){
  cont.appendChild(die);
  diceEls.push(die);
  }
-
- // Pin the container height AFTER the label and dice are laid out (and the
- // label has a stable min-height), via min-height — NOT a fixed height — so
- // the dice row stays vertically stable even when a longer localized label
- // (uk/en) replaces the text mid-animation. Measuring after building the
- // children captures the real, final layout height.
- cont.style.minHeight = cont.offsetHeight + 'px';
 
  const setDie = (el, val, snap=false) => {
  const f = el.querySelector('.pd-faces');
@@ -467,13 +473,13 @@ function pdRenderDice(st){
 
  if(!isFirst) {
  // Pause to "think" about what to keep
- await _aiDelay(600);
+ await _aiDelay(70);
  for(let i = 0; i < 5; i++){
  if(kept.includes(i)) diceEls[i].classList.add('kept');
  else diceEls[i].classList.remove('kept');
  }
  // Pause to show the kept selection before rolling
- await _aiDelay(600);
+ await _aiDelay(70);
  } else {
  for(let i = 0; i < 5; i++) diceEls[i].classList.remove('kept');
  }
@@ -481,23 +487,22 @@ function pdRenderDice(st){
  sfxRoll();
  const spinEls = isFirst ? diceEls : rerolled.map(i => diceEls[i]);
  for(const el of spinEls) el.classList.add('rolling');
- await _aiDelay(1600);
+ await _aiDelay(240);
  for(const el of spinEls) el.classList.remove('rolling');
  // Set the final faces once, after the rotation ends.
  for(let i = 0; i < 5; i++) setDie(diceEls[i], entry.dice ? (entry.dice[i] || 0) : 0);
- await _aiDelay(400);
+ await _aiDelay(50);
  }
 
  // If the bot stopped before using all 3 rolls, it means it decided to keep all 5 dice.
  // Highlight them so the user understands why the bot isn't rerolling!
  if (history.length < 3) {
- await _aiDelay(600);
+ await _aiDelay(100);
  for(let i = 0; i < 5; i++) diceEls[i].classList.add('kept');
- await _aiDelay(600);
  }
 
  // Brief "thinking" beat before revealing the bot's chosen category.
- await _aiDelay(800);
+ await _aiDelay(100);
 
  const catNameStr = cat ? catName(cat) : '';
  label.textContent = cat
@@ -509,11 +514,7 @@ function pdRenderDice(st){
  if (row) {
  row.style.transition = '';
  row.style.backgroundColor = 'var(--accent-primary)';
- await _aiDelay(150);
- row.style.backgroundColor = '';
- await _aiDelay(150);
- row.style.backgroundColor = 'var(--accent-primary)';
- await _aiDelay(150);
+ await _aiDelay(100);
  
  const oppCell = row.querySelectorAll('.cat-score')[1];
  if (oppCell) {
@@ -521,7 +522,6 @@ function pdRenderDice(st){
  oppCell.style.color = 'var(--on-accent)';
  oppCell.style.fontWeight = 'bold';
  }
- await _aiDelay(1000);
  row.style.backgroundColor = '';
  if (oppCell) {
  oppCell.style.color = '';
@@ -537,7 +537,6 @@ function pdRenderDice(st){
  pdAnimating = false;
  if(pdCode !== myCode) return;
  pdShowGame(st);
- if(st.phase !== 'finished') startGamePoll('poker_dice', pdCode, pdRefreshState);
  }
  }
 
@@ -621,12 +620,13 @@ function pdRenderInfo(st){
 }
 
 async function pdDoRoll(){
- if(!pdState)return;
- if(pdAnimating)return;
+ if(!pdState || pdAnimating || pdRollInFlight)return;
+ pdRollInFlight=true;
+ try{
  sfxRoll();
  const keep=Array.from(pdKept);
  const start=Date.now();
- const MIN_ANIM=950;
+ const MIN_ANIM=250;
 
  const cont=$('pdDice');
  const diceEls=[];
@@ -638,7 +638,8 @@ async function pdDoRoll(){
  if(!keep.includes(parseInt(el.dataset.idx))) el.classList.add('rolling');
  }
 
- const res=await api('/api/pd_roll',{uid:getUid(),code:pdCode,keep:keep});
+ const expectedRolls=pdState.rolls_left;
+ const res=await api('/api/pd_roll',{uid:getUid(),code:pdCode,keep:keep,expected_rolls_left:expectedRolls});
  const elapsed=Date.now()-start;
  const remain=Math.max(0,MIN_ANIM-elapsed);
  if(res===null){
@@ -648,6 +649,7 @@ async function pdDoRoll(){
  }
  if(!res.ok){
  for(const el of diceEls) el.classList.remove('rolling');
+ if(res.error==='stale_roll'){ await pdRefreshState(); return; }
  setStatus(t('error'));
  return;
  }
@@ -664,6 +666,9 @@ async function pdDoRoll(){
  }
 
  pdShowGame(res.state);
+ } finally {
+  pdRollInFlight=false;
+ }
 }
 
 async function pdDoScore(category){

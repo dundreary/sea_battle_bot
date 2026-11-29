@@ -33,6 +33,8 @@ class BaseGame:
         self.last_activity = {}
         self.notification_events = set()
         self.notification_outbox = []
+        self.last_message_sent = {}
+        self.in_game_messages = []
 
     def player_num(self, uid):
         if uid == self.player1_id:
@@ -118,6 +120,8 @@ class BaseGame:
             'notification_events': list(self.notification_events)[-500:],
             'notification_outbox': [dict(item) for item in self.notification_outbox[:500]],
             'last_activity': dict(self.last_activity),
+            'last_message_sent': dict(self.last_message_sent),
+            'in_game_messages': list(self.in_game_messages)[-50:],
         }
 
     def _from_dict_common(self, data):
@@ -135,6 +139,13 @@ class BaseGame:
             str(uid): stamp for uid, stamp in list(activity.items())[-2:]
             if isinstance(activity, dict) and type(stamp) in (int, float)
         } if isinstance(activity, dict) else {}
+        message_times = data.get('last_message_sent', {})
+        self.last_message_sent = {
+            str(uid): float(stamp) for uid, stamp in message_times.items()
+            if type(stamp) in (int, float)
+        } if isinstance(message_times, dict) else {}
+        messages = data.get('in_game_messages', [])
+        self.in_game_messages = list(messages)[-50:] if isinstance(messages, list) else []
         saved_events = data.get('notification_events', [])
         self.notification_events = {
             event for event in saved_events if isinstance(event, str)

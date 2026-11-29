@@ -43,8 +43,14 @@ def _record_one(game_type: str, code: str, uid, result: str, opponent, solo: boo
     if not uid or result not in _RESULT_FIELD:
         return
     key = str(uid)
-    rec = _stats.setdefault(key, _fresh_record())
-    by_game = rec["by_game"].setdefault(game_type, {"wins": 0, "losses": 0, "draws": 0})
+    rec = _stats.get(key)
+    if rec is None:
+        rec = _fresh_record()
+        _stats[key] = rec
+    by_game = rec["by_game"].get(game_type)
+    if by_game is None:
+        by_game = {"wins": 0, "losses": 0, "draws": 0}
+        rec["by_game"][game_type] = by_game
     field = _RESULT_FIELD[result]
     rec[field] += 1
     by_game[field] += 1
@@ -90,8 +96,11 @@ def get_stats(uid) -> Dict[str, Any]:
         "draws": rec["draws"],
         "total": total,
         "winrate": winrate,
-        "by_game": copy.deepcopy(rec["by_game"]),
-        "history": copy.deepcopy(rec["history"]),
+        # Records contain only scalar values and one level of scalar dicts;
+        # detached shallow copies preserve caller isolation without recursively
+        # walking every historical entry on each stats poll.
+        "by_game": {game: dict(values) for game, values in rec["by_game"].items()},
+        "history": [dict(item) for item in rec["history"]],
     }
 
 
@@ -117,6 +126,50 @@ def reset_stats(uid) -> None:
 
 def to_dict() -> Dict[str, Any]:
     return _stats
+
+
+def snapshot_for_persist() -> Dict[str, Any]:
+    """Detach the JSON-ready stats schema without recursive deepcopy.
+
+    Stats records have scalar counters, one dictionary level for per-game
+    counters, and scalar-valued history rows. Ignore malformed nested values
+    restored from disk so a snapshot never shares mutable objects with live
+    state after STATE_LOCK is released.
+    """
+    snapshot = {}
+    for uid, source in _stats.items():
+        if not isinstance(source, dict):
+            continue
+        record = {
+            field: source.get(field, 0) if type(source.get(field, 0)) is int and source.get(field, 0) >= 0 else 0
+            for field in ('wins', 'losses', 'draws')
+        }
+        by_game_source = source.get('by_game', {})
+        if not isinstance(by_game_source, dict):
+            by_game_source = {}
+        record['by_game'] = {
+            name: {
+                field: values.get(field, 0) if type(values.get(field, 0)) is int and values.get(field, 0) >= 0 else 0
+                for field in ('wins', 'losses', 'draws')
+            }
+            for name, values in by_game_source.items()
+            if isinstance(name, str) and isinstance(values, dict)
+        }
+        history = []
+        history_source = source.get('history', [])
+        if not isinstance(history_source, list):
+            history_source = []
+        for item in history_source[:MAX_HISTORY_PER_PLAYER]:
+            if not isinstance(item, dict):
+                continue
+            detached = {}
+            for key, value in item.items():
+                if isinstance(key, str) and (value is None or type(value) in (str, int, float, bool)):
+                    detached[key] = value
+            history.append(detached)
+        record['history'] = history
+        snapshot[str(uid)] = record
+    return snapshot
 
 
 def load_from_dict(data: Optional[Dict[str, Any]]) -> None:

@@ -14,6 +14,7 @@ import json
 import time
 import base64
 import secrets
+from functools import lru_cache
 from urllib.parse import parse_qsl
 
 
@@ -39,7 +40,7 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int = 36
         return None
 
     check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
-    secret_key = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    secret_key = _telegram_webapp_key(bot_token)
     computed_hash = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(computed_hash, received_hash):
         return None
@@ -49,7 +50,12 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int = 36
         return None
     try:
         now = int(time.time())
-        if int(auth_date) > now or now - int(auth_date) > max_age_seconds:
+        # Device/server clocks can differ slightly. Allow at most one minute
+        # of signed timestamp skew so a phone a few seconds ahead can renew;
+        # larger future timestamps remain invalid.
+        auth_timestamp = int(auth_date)
+        if (auth_timestamp > now + INIT_DATA_FUTURE_SKEW_SECONDS or
+                now - auth_timestamp > max_age_seconds):
             return None
     except ValueError:
         return None
@@ -66,6 +72,19 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int = 36
 
 SESSION_TTL = 1800
 SESSION_MAX_AGE = 7 * 86400
+INIT_DATA_FUTURE_SKEW_SECONDS = 60
+
+
+@lru_cache(maxsize=4)
+def _telegram_webapp_key(bot_token: str) -> bytes:
+    """Cache Telegram's derived WebApp key; bot tokens rarely change at runtime."""
+    return hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+
+
+@lru_cache(maxsize=4)
+def _session_signing_key(bot_token: str) -> bytes:
+    """Cache the session-token signing key for this process's configured bot."""
+    return hmac.new(bot_token.encode(), b'sea-battle-session-v1', hashlib.sha256).digest()
 
 def issue_session(uid, bot_token, deadline=None):
     now = int(time.time())
@@ -75,16 +94,17 @@ def issue_session(uid, bot_token, deadline=None):
     payload = {'v': 1, 'uid': uid, 'iat': now, 'exp': min(now + SESSION_TTL, deadline),
                'deadline': deadline, 'nonce': secrets.token_urlsafe(16)}
     encoded = base64.urlsafe_b64encode(json.dumps(payload, separators=(',', ':')).encode()).decode().rstrip('=')
-    key = hmac.new(bot_token.encode(), b'sea-battle-session-v1', hashlib.sha256).digest()
+    key = _session_signing_key(bot_token)
     signature = hmac.new(key, encoded.encode(), hashlib.sha256).hexdigest()
-    return {'token': encoded + '.' + signature, 'exp': payload['exp'], 'deadline': deadline}
+    return {'token': encoded + '.' + signature, 'uid': uid,
+            'exp': payload['exp'], 'deadline': deadline}
 
-def validate_session(token, bot_token, allow_expired=False):
+def validate_session(token, bot_token, allow_expired=False, allow_deadline_expired=False):
     if not isinstance(token, str):
         return None, 'auth_failed'
     try:
         encoded, signature = token.split('.')
-        key = hmac.new(bot_token.encode(), b'sea-battle-session-v1', hashlib.sha256).digest()
+        key = _session_signing_key(bot_token)
         expected = hmac.new(key, encoded.encode(), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(signature, expected):
             return None, 'auth_failed'
@@ -94,7 +114,8 @@ def validate_session(token, bot_token, allow_expired=False):
         now = int(time.time())
         if payload['uid'] <= 0 or payload['iat'] > now + 60 or not payload['iat'] <= payload['exp'] <= payload['deadline']:
             return None, 'auth_failed'
-        if now >= payload['deadline'] or (now >= payload['exp'] and not allow_expired):
+        if ((now >= payload['deadline'] and not allow_deadline_expired) or
+                (now >= payload['exp'] and not allow_expired)):
             return None, 'session_expired'
         return payload, None
     except (ValueError, TypeError, KeyError, UnicodeError, json.JSONDecodeError):

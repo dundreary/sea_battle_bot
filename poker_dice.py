@@ -1,6 +1,7 @@
 import math
 import os
 import random
+import threading
 from collections import OrderedDict
 from functools import lru_cache
 from itertools import combinations_with_replacement
@@ -121,9 +122,9 @@ def _upper_sum(scorecard: Dict[str, Optional[int]]) -> int:
     return sum(scorecard.get(c, 0) or 0 for c in ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'])
 
 
-def _total_score(scorecard: Dict[str, Optional[int]]) -> int:
+def _total_score(scorecard: Dict[str, Optional[int]], upper_sum=None) -> int:
     total = sum(v for v in scorecard.values() if v is not None)
-    if _upper_sum(scorecard) >= BONUS_THRESHOLD:
+    if (upper_sum if upper_sum is not None else _upper_sum(scorecard)) >= BONUS_THRESHOLD:
         total += BONUS_SCORE
     return total
 
@@ -175,12 +176,15 @@ def _compute_expected_values(samples: int = 20000) -> Dict[str, float]:
 # Lazily computed on first use (Hard difficulty only) and cached, instead of
 # blocking module import with 300k rolls. See _expected_value().
 _EXPECTED_VALUE_CACHE: Dict[str, float] = {}
+_EXPECTED_VALUE_LOCK = threading.Lock()
 
 
 def _expected_value() -> Dict[str, float]:
     global _EXPECTED_VALUE_CACHE
     if not _EXPECTED_VALUE_CACHE:
-        _EXPECTED_VALUE_CACHE = _compute_expected_values()
+        with _EXPECTED_VALUE_LOCK:
+            if not _EXPECTED_VALUE_CACHE:
+                _EXPECTED_VALUE_CACHE = _compute_expected_values()
     return _EXPECTED_VALUE_CACHE
 
 
@@ -210,23 +214,36 @@ def _bot_keep_simple(dice: List[int]) -> int:
     return sum(1 << i for i, d in enumerate(dice) if d in best_run)
 
 
-def _bot_ev(dice: List[int], rolls_left: int, remaining: List[str], r_samples: int = 16) -> float:
+def _bot_ev(dice: List[int], rolls_left: int, remaining: List[str], r_samples: int = 16,
+            memo=None) -> float:
     """Expected marginal value of the best play from this dice state.
 
     Leaf (rolls_left <= 0): best category value minus its baseline expected
     value, so the bot does not waste a high-value category on a weak roll.
     """
+    if memo is None:
+        memo = {}
+    key = (tuple(sorted(dice)), rolls_left, tuple(remaining), r_samples)
+    if key in memo:
+        return memo[key]
     if rolls_left <= 0:
-        return max(score_for_category(dice, c) - _expected_value()[c] for c in remaining)
+        # All callers provide five valid dice; use the precomputed score table
+        # instead of rebuilding frequency maps for every Monte-Carlo leaf.
+        scores = _SCORE_TABLE[key[0]]
+        expected = _expected_value()
+        result = max(scores[c] - expected[c] for c in remaining)
+        memo[key] = result
+        return result
     best = -1e18
     for mask in _keep_candidates(dice):
         s = 0.0
         for _ in range(r_samples):
             nd = [dice[i] if (mask >> i) & 1 else random.randint(1, 6) for i in range(5)]
-            s += _bot_ev(nd, rolls_left - 1, remaining, r_samples)
+            s += _bot_ev(nd, rolls_left - 1, remaining, r_samples, memo)
         val = s / r_samples
         if val > best:
             best = val
+    memo[key] = best
     return best
 
 
@@ -236,11 +253,12 @@ def _bot_best_keep(dice: List[int], rolls_left: int, remaining: List[str], r_sam
         r_samples = min(r_samples, 6)
     best_mask = _KEEP_ALL
     best_val = -1e18
+    memo = {}
     for mask in _keep_candidates(dice):
         s = 0.0
         for _ in range(r_samples):
             nd = [dice[i] if (mask >> i) & 1 else random.randint(1, 6) for i in range(5)]
-            s += _bot_ev(nd, rolls_left - 1, remaining, r_samples)
+            s += _bot_ev(nd, rolls_left - 1, remaining, r_samples, memo)
         val = s / r_samples
         if val > best_val:
             best_val = val
@@ -662,6 +680,11 @@ class PokerDiceGame(BaseGame):
         pnum = self.player_num(uid)
         if pnum is None or pnum != self.turn or self.phase != 'playing':
             return None
+        if keep_indices is not None and (
+                not isinstance(keep_indices, list)
+                or any(type(index) is not int or index not in range(5) for index in keep_indices)
+                or len(set(keep_indices)) != len(keep_indices)):
+            return None
         p = self.players[pnum]
 
         if not _remaining_categories(p['scorecard']):
@@ -998,9 +1021,10 @@ class PokerDiceGame(BaseGame):
         opp = self.players[3 - pnum]
 
         winner = self._get_winner()
-        my_total = _total_score(p['scorecard'])
-        opp_total = _total_score(opp['scorecard'])
         my_upper = _upper_sum(p['scorecard'])
+        opp_upper = _upper_sum(opp['scorecard'])
+        my_total = _total_score(p['scorecard'], my_upper)
+        opp_total = _total_score(opp['scorecard'], opp_upper)
 
         my_sc = {}
         for c in CATEGORY_IDS:
@@ -1013,7 +1037,7 @@ class PokerDiceGame(BaseGame):
             if val is not None:
                 opp_sc[c] = val
 
-        my_turn = self.turn == pnum
+        my_turn = self.phase != 'waiting' and self.turn == pnum
         # A saved hand describes the previous scored turn.  The UI needs the
         # combination formed by the dice currently visible on the table.
         my_hand = evaluate(p['dice']) if p['dice'] else None
@@ -1025,7 +1049,7 @@ class PokerDiceGame(BaseGame):
             'phase': self.phase,
             'turn': self.turn,
             'my_turn': my_turn,
-            'opponent_joined': self.player2_id is not None,
+            'opponent_joined': not self.solo and self.player2_id is not None,
             'you': pnum,
             'dice': p['dice'] if my_turn else opp['dice'],
             'my_dice': p['dice'],
@@ -1050,8 +1074,8 @@ class PokerDiceGame(BaseGame):
             'opponent_total_score': opp_total,
             'upper_sum': my_upper,
             'bonus': my_upper >= BONUS_THRESHOLD,
-            'opponent_upper_sum': _upper_sum(opp['scorecard']),
-            'opponent_bonus': _upper_sum(opp['scorecard']) >= BONUS_THRESHOLD,
+            'opponent_upper_sum': opp_upper,
+            'opponent_bonus': opp_upper >= BONUS_THRESHOLD,
             'opponent_dice': opp['dice'],
             'categories_left': _remaining_categories(p['scorecard']),
             'opponent_categories_left': _remaining_categories(opp['scorecard']),
@@ -1088,6 +1112,8 @@ class PokerDiceGame(BaseGame):
             'notification_events': list(getattr(self, 'notification_events', set()))[-500:],
             'notification_outbox': [dict(item) for item in getattr(self, 'notification_outbox', [])[:500]],
             'last_activity': dict(getattr(self, 'last_activity', {})),
+            'last_message_sent': dict(getattr(self, 'last_message_sent', {})),
+            'in_game_messages': list(getattr(self, 'in_game_messages', []))[-50:],
             'phase': self.phase,
             'turn': self.turn,
             'surrendered': self.surrendered,

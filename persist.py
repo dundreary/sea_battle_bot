@@ -4,7 +4,6 @@ import time
 import logging
 import threading
 import tempfile
-import copy
 
 from registry import REGISTRIES, STATE_LOCK
 
@@ -42,7 +41,8 @@ def _read():
     try:
         with open(PERSIST_PATH, 'r', encoding='utf-8') as f:
             return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        logger.warning("Could not read persisted state: %s", exc)
         return None
 
 
@@ -60,10 +60,21 @@ def _serialize_games(games_dict, to_dict_fn):
 
 
 def _deserialize_games(data_dict, from_dict_fn, check_age=True):
+    if not isinstance(data_dict, dict):
+        logger.warning("Ignoring malformed persisted game collection")
+        return {}
     now = time.time()
     games = {}
     for code, gdata in data_dict.items():
         try:
+            # Expired terminal records can be discarded from their compact
+            # persisted envelope without constructing a full game object.
+            # Missing/invalid timestamps fall through to the legacy object
+            # path so older save formats retain their existing semantics.
+            if check_age and isinstance(gdata, dict) and gdata.get('phase') in ('finished', 'cancelled'):
+                saved_at = gdata.get('finished_at') or gdata.get('created_at')
+                if type(saved_at) in (int, float) and now - saved_at >= MAX_AGE:
+                    continue
             game = from_dict_fn(gdata)
             if not check_age:
                 games[code] = game
@@ -130,7 +141,7 @@ def _dump():
             'backgammon_player_games': {str(k): v for k, v in bg.player_games.items()},
             'durak_games': _serialize_games(dk.games, lambda g: g.to_dict()),
             'durak_player_games': {str(k): v for k, v in dk.player_games.items()},
-            'stats': copy.deepcopy(stats.to_dict()),
+            'stats': stats.snapshot_for_persist(),
         }
         # Game serializers already materialize detached JSON-ready lists/maps,
         # and stats was copied above while STATE_LOCK is held. A second deep
@@ -148,6 +159,7 @@ _dirty = False
 _dirty_lock = threading.Lock()
 _flush_event = threading.Event()
 PERSIST_INTERVAL = 1.5
+PERSIST_RETRY_DELAY = 1.0
 
 
 def _persistence_worker():
@@ -174,6 +186,11 @@ def _persistence_worker():
             with _dirty_lock:
                 _dirty = True
             logger.exception("Failed to persist state; retrying")
+            # The event was cleared before this attempt. Re-signal after a
+            # short backoff so a transient disk failure retries even when no
+            # later game action calls save().
+            time.sleep(PERSIST_RETRY_DELAY)
+            _flush_event.set()
 
 
 threading.Thread(target=_persistence_worker, name="persistence", daemon=True).start()
@@ -194,42 +211,49 @@ def load():
         logger.error("Unsupported or invalid persistence format")
         return
 
+    def mapping(key):
+        value = data.get(key, {})
+        if not isinstance(value, dict):
+            logger.warning("Ignoring malformed persisted field %s", key)
+            return {}
+        return value
+
     stats.load_from_dict(data.get('stats'))
 
     sb.games.clear()
-    sb.games.update(_deserialize_games(data.get('api_games', {}), Game.from_dict))
+    sb.games.update(_deserialize_games(mapping('api_games'), Game.from_dict))
     sb.player_games.clear()
-    sb.player_games.update(data.get('api_player_games', {}))
+    sb.player_games.update(mapping('api_player_games'))
     _cleanup_stale_player_games(sb.player_games, set(sb.games.keys()))
 
     ck.games.clear()
-    ck.games.update(_deserialize_games(data.get('checkers_games', {}), CheckersGame.from_dict))
+    ck.games.update(_deserialize_games(mapping('checkers_games'), CheckersGame.from_dict))
     ck.player_games.clear()
-    ck.player_games.update(data.get('checkers_player_games', {}))
+    ck.player_games.update(mapping('checkers_player_games'))
     _cleanup_stale_player_games(ck.player_games, set(ck.games.keys()))
 
     pd.games.clear()
     pd.games.update(_deserialize_games(
-        data.get('poker_dice_games', {}),
+        mapping('poker_dice_games'),
         PokerDiceGame.from_dict,
     ))
     pd.player_games.clear()
-    pd.player_games.update(data.get('poker_dice_player_games', {}))
+    pd.player_games.update(mapping('poker_dice_player_games'))
     _cleanup_stale_player_games(pd.player_games, set(pd.games.keys()))
 
     bg.games.clear()
     bg.games.update(_deserialize_games(
-        data.get('backgammon_games', {}),
+        mapping('backgammon_games'),
         BackgammonGame.from_dict,
     ))
     bg.player_games.clear()
-    bg.player_games.update(data.get('backgammon_player_games', {}))
+    bg.player_games.update(mapping('backgammon_player_games'))
     _cleanup_stale_player_games(bg.player_games, set(bg.games.keys()))
 
     dk.games.clear()
-    dk.games.update(_deserialize_games(data.get('durak_games', {}), DurakGame.from_dict))
+    dk.games.update(_deserialize_games(mapping('durak_games'), DurakGame.from_dict))
     dk.player_games.clear()
-    dk.player_games.update(data.get('durak_player_games', {}))
+    dk.player_games.update(mapping('durak_player_games'))
     _cleanup_stale_player_games(dk.player_games, set(dk.games.keys()))
 
 

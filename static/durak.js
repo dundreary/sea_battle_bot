@@ -1,6 +1,13 @@
 /* Durak (throw-in) – UI module. Depends on common.js helpers/globals. */
 let dkCode = null, dkState = null, dkSelectedAttack = null, _lastDkSig = null;
 let dkSeq = 0, dkBotRunning = false, dkPendingResult = null;
+const _dkRenderCache = new Map();
+
+function dkSetHtml(id, html){
+ const el=$(id);
+ const signature=String(dkCode||'')+'\0'+html;
+ if(_dkRenderCache.get(id)!==signature){el.innerHTML=html;_dkRenderCache.set(id,signature);}
+}
 
 const DK_SUIT_SYMBOL = {S:'♠', H:'♥', D:'♦', C:'♣'};
 const DK_RANK_LABEL = {11:'J', 12:'Q', 13:'K', 14:'A'};
@@ -161,8 +168,8 @@ function dkRender(st){
  const role = st.role==='attacker' ? t('durakRoleAttack') : t('durakRoleDefend');
  const mine = st.phase==='waiting' ? t('durakWaiting') :
    (st.my_turn ? t('durakYourTurn') : t('durakOpponentTurn'));
- $('dkInfo').innerHTML = `<span><b>${t('durak')}</b> · ${st.code}</span><span>${role} · ${mine}</span>`;
- $('dkStats').innerHTML = `<span>${t('durakDeck')}: <b>${st.deck_count}</b></span><span>${t('durakCardsLeft')}: <b>${st.opponent_count}</b></span><span>${t('durakTrump')}: ${st.trump_card ? dkCardHtml(st.trump_card,true) : '—'}</span>`;
+ dkSetHtml('dkInfo', `<span><b>${t('durak')}</b> · ${st.code}</span><span>${role} · ${mine}</span>`);
+ dkSetHtml('dkStats', `<span>${t('durakDeck')}: <b>${st.deck_count}</b></span><span>${t('durakCardsLeft')}: <b>${st.opponent_count}</b></span><span>${t('durakTrump')}: ${st.trump_card ? dkCardHtml(st.trump_card,true) : '—'}</span>`);
  let hint='';
  if(st.phase==='waiting') hint=t('durakCodeHint');
  else if(st.phase==='finished') hint='';
@@ -170,33 +177,43 @@ function dkRender(st){
  else if(st.role==='attacker' && st.phase==='throw') hint=t('durakHintThrow');
  else if(st.role==='defender' && st.phase==='defend') hint=t('durakHintDefend');
  else if(st.role==='defender' && st.phase==='throw') hint=t('durakHintWait');
- $('dkHint').textContent=hint;
+ if($('dkHint').textContent!==hint)$('dkHint').textContent=hint;
  if(!st.table.length){
- $('dkTable').innerHTML = `<span style="color:var(--text-hint);font-size:13px">${t('durakTable')}: —</span>`;
+ dkSetHtml('dkTable', `<span style="color:var(--text-hint);font-size:13px">${t('durakTable')}: —</span>`);
  } else {
- $('dkTable').innerHTML = st.table.map((pair,i)=>{
+ dkSetHtml('dkTable', st.table.map((pair,i)=>{
  const selected = dkSelectedAttack===pair.id;
  const attack = pair.defense
    ? dkCardHtml(pair.attack)
    : `<button type="button" class="dk-attack${selected?' selected':''}" data-id="${pair.id}" aria-pressed="${selected}" aria-label="${t('durakAttack')} ${i+1}">${dkCardHtml(pair.attack)}</button>`;
  const defense = pair.defense ? `<span class="dk-pair-marker">→</span>${dkCardHtml(pair.defense)}` : `<span class="dk-pair-marker">?</span>`;
  return `<span class="dk-pair"><span>${attack}${defense}<span class="dk-pair-label">${pair.defense?'✓ '+(t('durakDefend')||'beat'):'…'}</span></span></span>`;
- }).join('');
+ }).join(''));
  }
  const legalIds=new Set((st.legal_actions||[]).map(a=>a.card_id).filter(v=>v!=null));
  const handActive=legalIds.size>0;
- $('dkHand').innerHTML = st.hand.length
-   ? st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', доступна':''}" ${legalIds.has(c.id)?'':'disabled'}><span class="dk-rank">${dkRank(c)}</span><span class="dk-suit">${dkSuit(c)}</span></button>`).join('')
-   : `<span style="color:var(--text-hint);font-size:13px">—</span>`;
- $('dkHand').querySelectorAll('button[data-id]').forEach(btn=>{
- btn.addEventListener('click', ()=>dkPlayCard(Number(btn.dataset.id)));
+ const hand=$('dkHand');
+ if(hand.dataset.dkDelegated!=='1'){
+ hand.dataset.dkDelegated='1';
+ hand.addEventListener('click', e=>{
+ const btn=e.target.closest('button[data-id]');
+ if(btn && hand.contains(btn)) dkPlayCard(Number(btn.dataset.id));
  });
- $('dkTable').querySelectorAll('.dk-attack').forEach(el=>{
- el.addEventListener('click', ()=>{
+ }
+ const table=$('dkTable');
+ if(table.dataset.dkDelegated!=='1'){
+ table.dataset.dkDelegated='1';
+ table.addEventListener('click', e=>{
+ const el=e.target.closest('.dk-attack[data-id]');
+ if(el && table.contains(el)){
  dkSelectedAttack=Number(el.dataset.id);
  dkRender(dkState);
+ }
  });
- });
+ }
+ dkSetHtml('dkHand', st.hand.length
+   ? st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', '+t('durakCardAvailable'):''}" ${legalIds.has(c.id)?'':'disabled'}><span class="dk-rank">${dkRank(c)}</span><span class="dk-suit">${dkSuit(c)}</span></button>`).join('')
+   : `<span style="color:var(--text-hint);font-size:13px">—</span>`);
  const acts=[];
  for(const a of st.legal_actions){
  if(a.action==='take') acts.push(`<button class="btn outline" onclick="dkAct('take')">${t('durakTake')}</button>`);
@@ -211,7 +228,7 @@ function dkRender(st){
  if(st.phase!=='waiting' && st.phase!=='finished'){
  acts.push(`<button class="btn outline" onclick="dkSurrender()">${t('surrender')}</button>`);
  }
- $('dkActions').innerHTML = info + acts.join('');
+ dkSetHtml('dkActions', info + acts.join(''));
 }
 
 function dkAfter(res, code, seq){
@@ -223,7 +240,7 @@ function dkAfter(res, code, seq){
  _lastDkSig=null;
  dkRefreshState();
  } else {
- setStatus(res && res.error ? res.error : t('error'));
+ setStatus(apiErrorMessage(res && res.error));
  }
  return;
  }
@@ -272,7 +289,7 @@ async function dkRunBot(){
  if(res===null){ showRetry(t('error'), ()=>dkRunBot()); return; }
  if(!res || !res.ok){
  if(res && res.error==='stale_revision'){ setStatus(t('dkStale')); _lastDkSig=null; dkRefreshState(); }
- else setStatus(res && res.error ? res.error : t('error'));
+ else setStatus(apiErrorMessage(res && res.error));
  return;
  }
  if(res.state && res.state.code===code && dkState && res.state.revision < dkState.revision) return;
@@ -303,7 +320,7 @@ function dkSurrender(){
  const res=await api('/api/durak_surrender',{code,revision});
  if(!dkValid(code,seq)) return;
  if(res===null){ showRetry(t('error'), ()=>dkSurrender()); return; }
- if(!res||!res.ok){ setStatus(res && res.error ? res.error : t('error')); return; }
+ if(!res||!res.ok){ setStatus(apiErrorMessage(res && res.error)); return; }
  _lastDkSig=null;
  dkShowGame(res.state);
  });

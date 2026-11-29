@@ -88,6 +88,17 @@ class DurakApiTests(unittest.TestCase):
         record = stats.get_stats(1001)
         self.assertGreaterEqual(record["total"], 1)
 
+    def test_solo_state_computes_bot_turn_once(self):
+        game = DurakGame("BOTSTATE", 1001, solo=True, rng=FixedRNG())
+        game.start(1001)
+        api.durak_games[game.code] = game
+        expected = game._needs_bot(2)
+        with patch.object(game, "_needs_bot", wraps=game._needs_bot) as needs_bot:
+            response = api._handle_durak_state({"code": game.code}, 1001, game.code)
+        self.assertTrue(response["ok"])
+        self.assertEqual(needs_bot.call_count, 1)
+        self.assertEqual(response["state"]["needs_bot_turn"], expected)
+
     def test_finished_surrender_retry_is_idempotent(self):
         code, _ = self.play_solo()
         before = stats.get_stats(1001)["total"]

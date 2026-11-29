@@ -292,6 +292,8 @@ function ckRenderBoard(st){
  const lastMove=st.last_move;
  const lastCells=new Set();
  const ckDests=ckComputeDests(st, ckSelected);
+ let boardTheme = 'ocean';
+ if(document.documentElement.classList.contains('palette-forest')) boardTheme='forest';
  if(lastMove){
  // last_move arrives in canonical (server) coordinates
  // For BLACK (flip), convert to visual coordinates for correct highlighting
@@ -311,6 +313,23 @@ function ckRenderBoard(st){
  cell=document.createElement('div');
  board.appendChild(cell);
  }
+ const isDark=(r+c)%2===1;
+ const visIdx=r*8+c;
+ const canIdx=toCan(visIdx);
+ const piece=grid[canIdx];
+ const selected=!!(ckSelected&&toCan(ckSelected[0]*8+ckSelected[1])===canIdx);
+ const src=!!(isDark&&st.my_turn&&highlighted.has(visIdx));
+ const dest=!!(isDark&&ckDests&&ckDests.has(visIdx));
+ let hintClass='';
+ if(ckHint){
+  const isCapture=Math.abs(ckHint[0]-ckHint[2])>1||Math.abs(ckHint[1]-ckHint[3])>1;
+  if(ckHint[0]===r&&ckHint[1]===c)hintClass='highlight-hint-src';
+  if(ckHint[2]===r&&ckHint[3]===c)hintClass=isCapture?'highlight-capture':'highlight-dest';
+ }
+ const renderKey=[lang,boardTheme,isDark?1:0,piece,selected?1:0,lastCells.has(visIdx)?1:0,
+  src?1:0,dest?1:0,hintClass].join(':');
+ if(cell._renderKey===renderKey){idx++;continue;}
+ cell._renderKey=renderKey;
  // Reset every mutable property so stale state from a previous render
  // (classes, handlers, aria, inline styles) never leaks into this cell.
  cell.className='ck-cell';
@@ -321,12 +340,8 @@ function ckRenderBoard(st){
  cell.removeAttribute('role');
  cell.removeAttribute('aria-label');
  cell.removeAttribute('tabindex');
- const isDark=(r+c)%2===1;
  cell.classList.add(isDark?'dark':'light');
- const visIdx=r*8+c;
- const canIdx=toCan(visIdx);
- const piece=grid[canIdx];
- if(ckSelected&&toCan(ckSelected[0]*8+ckSelected[1])===canIdx)cell.classList.add('selected');
+ if(selected)cell.classList.add('selected');
  if(isDark&&piece!==0){
  const el=document.createElement('div');
   const color=piece===1||piece===3?'white':'black';
@@ -339,11 +354,6 @@ function ckRenderBoard(st){
     
     // Add reg-glow div for all pieces (matches preview)
     // Get the board theme from root element class
-    let boardTheme = "ocean"; // default
-    if (document.documentElement.classList.contains('palette-forest')) {
-      boardTheme = "forest";
-    }
-    
     const regGlow = document.createElement('div');
     regGlow.className='reg-glow '+boardTheme;
     el.appendChild(regGlow);
@@ -353,12 +363,12 @@ function ckRenderBoard(st){
     if(boardTheme === "forest") {
       el.classList.add('forest');
     }
-  if(lastCells.has(visIdx))el.classList.add('last-move');
+ if(lastCells.has(visIdx))el.classList.add('last-move');
  el.setAttribute('role','img');
  el.setAttribute('aria-label', piece===1||piece===3 ? t('ckWhitePiece')+(isKing?''+t('ckKing'):'') : t('ckBlackPiece')+(isKing?''+t('ckKing'):''));
  cell.appendChild(el);
  }
- if(isDark&&st.my_turn&&highlighted.has(visIdx)){
+ if(src){
  cell.classList.add('highlight-src');
  cell.style.cursor='pointer';
  cell.onclick=()=>ckCellClick(r,c);
@@ -367,7 +377,7 @@ function ckRenderBoard(st){
  cell.setAttribute('aria-label', ariaCellLabel(r,c, piece, true));
  cell.onkeydown = (e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); ckCellClick(r,c); } };
  }
- if(isDark&&ckDests&&ckDests.has(visIdx)){
+ if(dest){
  cell.classList.add('highlight-dest');
  cell.style.cursor='pointer';
  cell.onclick=()=>ckCellClick(r,c);
@@ -376,11 +386,7 @@ function ckRenderBoard(st){
  cell.setAttribute('aria-label', ariaCellLabel(r,c, piece, false));
  cell.onkeydown = (e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); ckCellClick(r,c); } };
  }
- if(ckHint){
- const isCaptureHint = Math.abs(ckHint[0] - ckHint[2]) > 1 || Math.abs(ckHint[1] - ckHint[3]) > 1;
- if(ckHint[0]===r && ckHint[1]===c) cell.classList.add('highlight-hint-src');
- if(ckHint[2]===r && ckHint[3]===c) cell.classList.add(isCaptureHint ? 'highlight-capture' : 'highlight-dest');
- }
+ if(hintClass)cell.classList.add(hintClass);
  idx++;
  }
  }
@@ -421,7 +427,7 @@ async function ckCellClick(r,c){
  // this used to be delayed behind the AI's own move computation. The AI's
  // move is now a separate follow-up step (see ckRunBotTurn), triggered
  // right after this paints, instead of arriving bundled in this response.
- if(res.player_state) ckShowGame(res.player_state);
+ if(res.player_state && JSON.stringify(res.player_state)!==JSON.stringify(res.state)) ckShowGame(res.player_state);
  ckShowGame(res.state);
  // ckShowGame(res.player_state) may have already entered the bot-opening
  // path (which calls ckRunBotTurn internally).  Guard against a duplicate

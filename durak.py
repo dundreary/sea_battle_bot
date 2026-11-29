@@ -151,7 +151,7 @@ class DurakGame(BaseGame):
                     options.append({"attack_id": entry["id"], "card_id": card["id"]})
         return options
 
-    def _needs_bot(self, pnum: Optional[int]) -> bool:
+    def _needs_bot(self, pnum: Optional[int], defense_options=None) -> bool:
         if pnum is None:
             return False
         if not self.solo or pnum != 2 or self.phase in (PHASE_WAITING, PHASE_FINISHED):
@@ -159,8 +159,10 @@ class DurakGame(BaseGame):
         if pnum == self.attacker:
             return bool(self._attack_options(pnum)) or self.phase == PHASE_THROW
         if pnum == self.defender:
+            if defense_options is None:
+                defense_options = self._defense_options(pnum)
             return not self.take_pending and (
-                bool(self._defense_options(pnum))
+                bool(defense_options)
                 or any(e["defense"] is None for e in self.table))
         return False
 
@@ -210,11 +212,13 @@ class DurakGame(BaseGame):
             return None
         if self.attack_count >= self.attack_limit:
             return None
-        card = self._remove_card(pnum, card_id)
+        card = self._card(pnum, card_id)
         if card is None:
             return None
         if self.phase == PHASE_THROW and card["rank"] not in self.table_ranks():
-            self._hand(pnum).append(card)
+            return None
+        card = self._remove_card(pnum, card_id)
+        if card is None:
             return None
         self.table.append({
             "id": self.revision + 1, "attack": card, "defense": None,
@@ -345,6 +349,8 @@ class DurakGame(BaseGame):
                 if self.phase == PHASE_THROW:
                     return {"action": "end_attack"}
                 return None
+            if self.difficulty <= 1:
+                return {"action": "attack", "card_id": self.rng.choice(options)}
             cards = {c["id"]: c for c in self._hand(pnum)}
             chosen = min(options, key=lambda cid: (cards[cid]["suit"] == self.trump_suit,
                                                    cards[cid]["rank"]))
@@ -353,10 +359,15 @@ class DurakGame(BaseGame):
             options = self._defense_options(pnum)
             if not options:
                 return {"action": "take"}
+            if self.difficulty <= 1:
+                chosen = self.rng.choice(options)
+                return {"action": "defend", "attack_id": chosen["attack_id"],
+                        "card_id": chosen["card_id"]}
             cards = {c["id"]: c for c in self._hand(pnum)}
+            attack_ranks = {entry["id"]: entry["rank"] for entry in self.table}
             # Defend the hardest attack first with the cheapest card that beats it.
             options.sort(key=lambda o: (
-                -next(e["attack"]["rank"] for e in self.table if e["id"] == o["attack_id"]),
+                -attack_ranks[o["attack_id"]],
                 cards[o["card_id"]]["suit"] == self.trump_suit,
                 cards[o["card_id"]]["rank"],
             ))
@@ -383,13 +394,14 @@ class DurakGame(BaseGame):
         return None
 
     # ------------------------------------------------------------------ state
-    def get_state(self, pnum: Optional[int]) -> Dict[str, Any]:
+    def get_state(self, pnum: Optional[int], needs_bot_player: Optional[int] = None) -> Dict[str, Any]:
         if pnum not in (1, 2):
             return {}
         hand = self._hand(pnum)
         opp = self._hand(3 - pnum)
         role = "attacker" if pnum == self.attacker else "defender"
         legal = []
+        defense_options = None
         if self.phase in (PHASE_WAITING, PHASE_FINISHED, "cancelled"):
             legal = []
         elif pnum == self.attacker:
@@ -397,9 +409,11 @@ class DurakGame(BaseGame):
             if self.phase == PHASE_THROW:
                 legal.append({"action": "end_attack"})
         elif pnum == self.defender:
+            defense_options = []
             if not self.take_pending:
                 legal = [{"action": "take"}] if (self.phase == PHASE_DEFEND and self.table) else []
-                legal.extend({"action": "defend", **o} for o in self._defense_options(pnum))
+                defense_options = self._defense_options(pnum)
+                legal.extend({"action": "defend", **o} for o in defense_options)
         return {
             "code": self.code,
             "variant": self.variant,
@@ -431,7 +445,9 @@ class DurakGame(BaseGame):
                            self.player2_id if self.winner == 2 else None),
             "draw": self.draw,
             "surrendered": self.surrendered,
-            "needs_bot_turn": self._needs_bot(pnum),
+            "needs_bot_turn": self._needs_bot(
+                pnum if needs_bot_player is None else needs_bot_player,
+                defense_options if (needs_bot_player in (None, pnum)) else None),
         }
 
     # --------------------------------------------------------- serialization

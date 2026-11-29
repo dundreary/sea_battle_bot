@@ -4,13 +4,19 @@ Run with:  python smoke_test.py
 It monkeypatches persistence (no disk writes) and Telegram delivery (no
 network), so it exercises game logic + the refactored api.py handlers only.
 """
+if __name__ != "__main__":
+    import unittest
+    raise unittest.SkipTest("run smoke_test.py as a script, not during pytest collection")
+
 import api
 import persist
 import notifications
+from pathlib import Path
 from game import Game as _G, MINE, MINE_HIT
 
 # Never touch disk (persist.json) or the network during the test.
 api.save = lambda: None
+api.flush = lambda: None
 persist.save = lambda: None
 persist.flush = lambda: None
 _real_send_telegram_message = notifications.send_telegram_message
@@ -154,11 +160,13 @@ g.phase = "roll"
 g.reset_first_roll()
 g.first_roll = {1: 6, 2: 1}
 unwrap(api._handle_checkers_roll_first({"code": code_ck}, uid, code_ck))
+hint = unwrap(api._handle_checkers_hint({"code": code_ck}, uid, code_ck))
+check(hint.get("ok") is True and isinstance(hint.get("hint"), dict)
+      and isinstance(hint["hint"].get("start"), list)
+      and isinstance(hint["hint"].get("end"), list), "checkers hint")
 out = api._handle_checkers_move(
     {"code": code_ck, "start_r": 5, "start_c": 0, "end_r": 4, "end_c": 1}, uid, code_ck)
 check(unwrap(out).get("ok"), "checkers move")
-hint = unwrap(api._handle_checkers_hint({"code": code_ck}, uid, code_ck))
-check("hint" in hint or "error" in hint, "checkers hint")
 
 print("Checkers (multi join + state):")
 uidA, uidB = 3101, 3102
@@ -271,11 +279,13 @@ while (roll.get("tie") or roll.get("winner") == 2) and guard < 40:
     out = unwrap(api._handle_bg_roll_first({"code": code_bg_l}, uid, code_bg_l))
     roll = out.get("roll", {})
     guard += 1
-out = api._handle_bg_roll({"code": code_bg_l}, uid, code_bg_l)
+# The opening dice are the actual first turn's dice for every variant; do not
+# attempt a second roll after the opening result.
 resp = unwrap(out)
 check(resp.get("ok"), "long narde roll")
 st = (resp.get("state") or {})
 check(st.get("variant") == "long", "variant is long")
+check(len(st.get("dice", [])) in (2, 4), "long narde opening dice stay available for first move")
 check(st.get("board", [])[23] == 15, "white starts with 15 on the head")
 check(st.get("board", [])[11] == -15, "black starts with 15 on its own head")
 # a move from the head must be permitted
@@ -706,6 +716,8 @@ check("if not os.path.isfile(path)" in _serv and "404" in _serv,
 print("\n# p2-frontend-hardening — static/common.js, static/poker_dice.js, static/style.css:")
 # Files read once here; subsequent item sections reuse these locals.
 _common_src = open("static/common.js").read()
+check('document.documentElement.lang = l;' in _common_src,
+      "setLang keeps the document language synchronized for assistive tech")
 # --- Item 1: native alert() replaced by the app modal in the reset-stats path ---
 check("alert(" not in _common_src,
       "no native alert() in common.js (Telegram WebView modal contract)")
@@ -733,6 +745,49 @@ check("var(--pd-accent)" in _common_src and "var(--ck-accent)" in _common_src an
       "each game-card accent (poker/checkers/backgammon) references a CSS accent variable")
 check(css_content.count("--pd-accent:") == 4 and css_content.count("--ck-accent:") == 4 and css_content.count("--bg-accent:") == 4,
       "accent vars --pd-accent/--ck-accent/--bg-accent declared in all 4 palette blocks")
+check("function syncTopControlLabels()" in _common_src and "setAttribute('aria-label',t(key))" in _common_src
+      and all(f'id="{control}"' in Path("static/index.html").read_text(encoding="utf-8")
+              for control in ("stripLockBtn", "statsBtn", "settingsBtn", "helpBtn")),
+      "top controls have localized title/aria-label synchronization and stable IDs")
+_durak_js = Path("static/durak.js").read_text(encoding="utf-8")
+check("t('durakCardAvailable')" in _durak_js and _common_src.count("durakCardAvailable:") == 3
+      and "доступна'" not in _durak_js,
+      "Durak playable-card screen-reader label uses all three UI locales")
+_checkers_js = Path("static/checkers.js").read_text(encoding="utf-8")
+check("res.player_state && JSON.stringify(res.player_state)!==JSON.stringify(res.state)" in _checkers_js,
+      "checkers client skips duplicate player_state rendering when it equals state")
+check("function apiErrorMessage(error)" in _common_src and _common_src.count("invalidPhase:") == 3
+      and "apiErrorMessage(res && res.error)" in _durak_js,
+      "invalid_phase API errors have localized UI copy")
+check("const returnFocus=document.activeElement;" in _common_src
+      and "if(returnFocus && returnFocus.isConnected)returnFocus.focus();" in _common_src,
+      "settings, help, confirm and prompt overlays restore focus to their opener")
+check("if(!res || !res.ok){\n showRetry(t('error'), ()=>showStats());" in _common_src,
+      "stats API errors expose a retry action as well as quit")
+_index_html = Path("static/index.html").read_text(encoding="utf-8")
+_viewport_tag = _index_html[_index_html.find('<meta name="viewport"'):]
+_viewport_tag = _viewport_tag[:_viewport_tag.find('>') + 1]
+check("maximum-scale=1" in _viewport_tag and "user-scalable=no" in _viewport_tag,
+      "page zoom is disabled in the viewport meta (owner requirement)")
+check("ЗУМ ЗАПРЕЩЁН" in _index_html,
+      "viewport meta carries an explicit zoom-forbidden comment")
+check("function wireModalDialog(overlay, label" in _common_src
+      and "wireModalDialog(o,title,returnFocus)" in _common_src
+      and "e.key==='Escape'" in _common_src,
+      "result overlays have dialog semantics, keyboard focus trap and Escape handling")
+check("aria-label',t('message')" in _common_src and "close.textContent=t('ok')" in _common_src,
+      "game-message modal is labelled and its close action is localized")
+check("let focusCandidate=boardEl.contains(document.activeElement)?document.activeElement:null;" in _common_src
+      and "ArrowLeft:[0,-1]" in _common_src and "target.focus();" in _common_src
+      and "cell.tabIndex=cell===focusCandidate?0:-1;" in _common_src
+      and "Array.from(cells).forEach(item=>item.tabIndex=item===target?0:-1);" in _common_src,
+      "sea-battle grid uses roving tabindex and arrow-key navigation")
+check("result=await r.json();\n  } finally{clearTimeout(timeout);}" in _common_src
+      and "res = await r.json();\n } finally { clearTimeout(to); }" in _common_src,
+      "session and API request deadlines cover response-body parsing")
+check("function createBoundedCodeMap(limit=32)" in _common_src
+      and "createBoundedCodeMap(); // code ->" in _common_src,
+      "roll-popup per-game state maps evict old codes at a fixed bound")
 
 print("\n# p01 Item 1: ALLOW_BROWSER_AUTH defaults OFF (spoofing closed); opt-in still works:")
 import config  # noqa: E402
@@ -1100,6 +1155,15 @@ _ck = open("static/checkers.js").read()
 _bg = open("static/backgammon.js").read()
 _pd = open("static/poker_dice.js").read()
 _css = open("static/style.css").read()
+_pd_anim = _pd[_pd.index('async function pdAnimateBotTurn'):_pd.index('function pdToggleKeep')]
+check("_aiDelay(240)" in _pd_anim and "_aiDelay(70)" in _pd_anim
+      and "stopGamePoll('poker_dice')" not in _pd_anim
+      and "const MIN_ANIM=250" in _pd,
+      "poker dice opponent animation stays within a short budget without stopping polling")
+_roll_sfx = _common_src[_common_src.index('function sfxRoll()'): _common_src.index('// ---- AI "thinking"')]
+check('setTimeout(' not in _roll_sfx and 'c.currentTime' in _roll_sfx
+      and 'o.start(at)' in _roll_sfx,
+      "dice roll sound uses scheduled audio instead of per-tick timers")
 
 # (1) openTelegramLink: bare global access replaced by the optional-call form in
 # all four files. (The audit's "Bot API 7.0" claim is a nit -- the skill
@@ -1307,8 +1371,8 @@ if _sec_ok:
         _main_src = _f.read()
     _call = "send_security_headers(self.send_header)"
     _p4_check("import sec_headers" in _main_src, "main.py imports sec_headers")
-    _p4_check(_main_src.count(_call) == 4, "main.py: exactly 4 emitters call send_security_headers")
-    for _em in ("do_HEAD", "_serve_index", "_serve_file", "_json"):
+    _p4_check(_main_src.count(_call) == 5, "main.py: exactly 5 emitters call send_security_headers")
+    for _em in ("do_OPTIONS", "do_HEAD", "_serve_index", "_serve_file", "_json"):
         _di = _main_src.find("def %s" % _em)
         _p4_check(_di != -1, "main.py defines %s" % _em)
         if _di != -1:
@@ -1378,9 +1442,6 @@ if _p4_failures:
         % (len(_p4_failures), "\n  ".join(_p4_failures))
     )
 
-print("\nALL SMOKE TESTS PASSED")
-
-
 print("\n# durak — integration source checks:")
 _durak_html = open("static/index.html").read()
 _durak_main = open("main.py").read()
@@ -1417,6 +1478,11 @@ import os as _durak_os
 check(_durak_os.path.isfile("static/durak-icon.svg") and _durak_os.path.isfile("static/durak.js"),
       "Durak icon and JS module exist")
 _dk_js = open("static/durak.js").read()
+check("hand.dataset.dkDelegated!=='1'" in _dk_js and "table.dataset.dkDelegated!=='1'" in _dk_js
+      and "querySelectorAll('button[data-id]').forEach" not in _dk_js,
+      "durak.js delegates hand and table card clicks once")
+check("const _dkRenderCache = new Map()" in _dk_js and "dkSetHtml('dkHand'" in _dk_js,
+      "durak.js preserves unchanged card-hand DOM between selection renders")
 check("function dkValid(code, seq)" in _dk_js and _dk_js.count("dkValid(code,seq)") >= 4,
       "durak.js guards stale responses with dkValid")
 check("dkSeq++" in _dk_js and _dk_js.count("dkSeq++") >= 4,
@@ -1482,17 +1548,106 @@ with _patch.object(api, '_authenticate', lambda data: 4242):
           "handle_api /api/bg_undo_move returns a dict error")
 
 _bg_js = open("static/backgammon.js").read()
+check(".filter(e=>e.actor!==st.my_color).slice(-4)" in _bg_js
+      and "event.kind==='roll'?350:250" in _bg_js,
+      "backgammon limits stale opponent event replay to four events")
 _arrow_frag = _bg_js[_bg_js.index('barSummary.insertBefore(diceDiv'):_bg_js.index('const bearOff=document.createElement')]
 check('if(st.can_undo_move){' in _arrow_frag,
       "undo arrow renders outside the bear-off selection branch")
+_bg_select_fn = _bg_js[_bg_js.index('async function bgSelectSource'): _bg_js.index('async function bgDoMove')]
+check('bgUpdateSelectionVisuals(bgState)' in _bg_select_fn
+      and 'bgRenderBoard(bgState)' not in _bg_select_fn
+      and "classList.toggle('bg-target',target)" in _bg_js,
+      "backgammon selection updates highlights without rebuilding point DOM")
 check('if game.solo:' in open("api.py").read().split('def _handle_durak_join')[1].split('def ')[0],
       "durak join rejects solo games")
 _zoom_idx = _durak_html.find('<meta name="viewport"')
-check('maximum-scale=1' in _durak_html[_zoom_idx:_zoom_idx+240]
-      and 'user-scalable=no' in _durak_html[_zoom_idx:_zoom_idx+240],
-      "page zoom is disabled in the viewport meta")
-check('ЗУМ ЗАПРЕЩЁН' in _durak_html,
-      "viewport meta carries an explicit zoom-forbidden comment")
+_durak_viewport = _durak_html[_zoom_idx:_zoom_idx+300]
+check('maximum-scale=1' in _durak_viewport
+      and 'user-scalable=no' in _durak_viewport,
+      "page zoom stays disabled for Durak v2")
+_poll_source = open("static/common.js").read()
+_http_server_src = open("main.py").read()
+check("const _elementCache=new Map();" in _poll_source
+      and "if(element?.isConnected)return element;" in _poll_source,
+      "DOM id lookups reuse connected elements and refresh detached nodes")
+_board_renderer = _poll_source[_poll_source.index('function renderBoard('): _poll_source.index('async function refreshState')]
+check("if(cell._renderKey===renderKey&&!needsFocus)continue;" in _board_renderer
+      and "if(boardEl.getAttribute('role')!=='grid')" in _board_renderer,
+      "Sea Battle board renderer skips unchanged cells while preserving focus")
+_ck_renderer_src = open("static/checkers.js").read()
+_ck_renderer = _ck_renderer_src[_ck_renderer_src.index('function ckRenderBoard'): _ck_renderer_src.index('function ckComputeDests')]
+check("if(cell._renderKey===renderKey){idx++;continue;}" in _ck_renderer
+      and "const renderKey=[lang,boardTheme" in _ck_renderer,
+      "Checkers board renderer diffs unchanged cells")
+check(_index_html.count('<link rel="preload" as="image"') == 6
+      and '/static/durak-icon.svg' in _index_html
+      and '/static/mode-bot.svg' not in _index_html
+      and '/static/mode-friend.svg' not in _index_html
+      and '/static/mode-shirt.svg' not in _index_html,
+      "deferred mode icons are not preloaded on initial page load")
+check("max_workers = 64" in _http_server_src
+      and "503 Service Unavailable" in _http_server_src,
+      "HTTP worker count is capped and overload receives a retryable 503")
+check("API_RETRY_SAFE.has(method)" in _poll_source
+      and "if(_pollInFlight[type])return;" in _poll_source,
+      "poll retries are read-only and periodic refreshes cannot overlap")
+check("if(shouldRefresh) try{ meta.refreshFn(); }catch(e){}" in _poll_source
+      and "const shouldRefresh=Date.now()-_pollsPausedAt>=1000;" in _poll_source
+      and "if(!_polls[type])_restartPoll(type, meta.code, meta.refreshFn, _pollInterval[type] || 2000);" in _poll_source,
+      "rapid visibility bounces do not force redundant poll requests")
+_resume_fn = _poll_source[_poll_source.index('function resumeAllPolls'): _poll_source.index('function currentCodeFor')]
+check('startGamePoll(type, meta.code, meta.refreshFn)' not in _resume_fn
+      and '_restartPoll(type, meta.code, meta.refreshFn, _pollInterval[type] || 2000)' in _resume_fn,
+      "visibility resume preserves polling backoff instead of resetting it")
+_bg_state_src = open("backgammon.py").read()
+_bg_client_src = open("static/backgammon.js").read()
+check("'visual_events': list(self.visual_events[-4:])" in _bg_state_src
+      and "'visual_seq': self.visual_seq" in _bg_state_src
+      and "st.legal_moves, st.visual_seq" in _bg_client_src,
+      "backgammon polls send recent animation events and compare sequence ids")
+_hide_areas = _poll_source[_poll_source.index('function hideAllGameAreas'): _poll_source.index("let _snd=")]
+check("classList.contains('hidden')" in _hide_areas
+      and "area.style.display!=='none'" in _hide_areas,
+      "hideAllGameAreas skips redundant DOM writes")
+check("function ensureStatusFirst()" in _poll_source
+      and "if(app&&status&&app.firstChild!==status)app.insertBefore(status,app.firstChild);" in _poll_source,
+      "status node is moved only when its container position changes")
+check("let _activeResultOverlay=null" in _poll_source
+      and "_activeResultOverlay.dataset.resultKey===resultKey)return" in _poll_source,
+      "result overlays are idempotent for duplicate game state")
+check("function(){ if(!_snd)return; try{ const a=actx();" in _poll_source,
+      "disabled sound does not create or resume an AudioContext on pointer input")
+check('async src="https://telegram.org/js/telegram-web-app.js"' in open("static/index.html").read()
+      and "window.__sbTelegramSdkReady=()=>initTG()" in _poll_source,
+      "Telegram SDK loads without blocking app scripts and initializes when ready")
+check("let _soloStartPending=false" in _poll_source
+      and "if(_soloStartPending)return;" in _poll_source,
+      "new solo start ignores duplicate taps while its request is pending")
+_reveal_banner = _poll_source[_poll_source.index('function showRevealBanner'): _poll_source.index('// Small, non-blocking')]
+check("if(_revealTimer) clearTimeout(_revealTimer);" in _reveal_banner
+      and "_revealBanner=b;" in _reveal_banner,
+      "reveal banners reuse one node and cancel stale timers")
+_bot_info_src = _poll_source[_poll_source.index('async function fetchBotInfo'): _poll_source.index('function renderBoard')]
+check('async function fetchBotInfo(retries=2)' in _bot_info_src
+      and 'else if(res === null && retries > 0)' in _bot_info_src,
+      "bot info retries only transient network failures, with a bounded retry count")
+_pd_src = open("static/poker_dice.js").read()
+_pd_scorecard = _pd_src[_pd_src.index('function pdRenderScorecard'): _pd_src.index('function pdRenderDice')]
+check('if(cont._scorecardSig===scorecardSig)return;' in _pd_scorecard
+      and 'const scorecardSig=JSON.stringify' in _pd_scorecard,
+      "poker dice does not rebuild an unchanged scorecard on every roll")
+_pd_anim = _pd_src[_pd_src.index('async function pdAnimateBotTurn'): _pd_src.index('function pdToggleKeep')]
+check("cont.style.minHeight = 'calc(36px + min(52px, 14vw))';" in _pd_anim
+      and 'cont.offsetHeight' not in _pd_anim,
+      "poker dice animation reserves height without forced layout")
+check('const _statsNumberFormatters=Object.create(null);' in _poll_source
+      and 'new Intl.NumberFormat(locale)' in _poll_source,
+      "stats number formatters are reused by locale")
+check("if(key==='sb_name')" in _poll_source and "onblur=\"flushPlayerNamePreference()\"" in _poll_source,
+      "player-name CloudStorage writes are debounced and flushed on blur")
 check('id="dkStats"' in _durak_html and '#dkTable{height:150px' in css_content
       and '#dkHand{height:64px' in css_content,
       "Durak v2 uses fixed 150px table, 64px hand and always-visible stats")
+
+print("\nALL SMOKE TESTS PASSED")
