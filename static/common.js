@@ -1608,7 +1608,7 @@ function __rollPopupCloseWait(){
 const _rollAckShown = {};
 const _sbAutoAck = {};
 
-async function doFirstRoll(endpoint, codeVal, refreshFn, afterRoll){
+async function doFirstRoll(endpoint, codeVal, refreshFn, afterRoll, deferAck=false){
  const btn = document.getElementById('rollBtn');
  if(btn) btn.disabled = true;
  const spinEls = Array.from(document.querySelectorAll('#firstRollPopupOverlay .roll-die3d'));
@@ -1616,13 +1616,13 @@ async function doFirstRoll(endpoint, codeVal, refreshFn, afterRoll){
  try{ sfxRoll(); }catch(e){}
  const res = await api(endpoint, {uid:getUid(), code:codeVal});
  spinEls.forEach(d => d.classList.remove('roll-die-spinning'));
- if(res===null){ showRetry(t('error'), ()=>doFirstRoll(endpoint, codeVal, refreshFn, afterRoll)); return; }
+ if(res===null){ showRetry(t('error'), ()=>doFirstRoll(endpoint, codeVal, refreshFn, afterRoll, deferAck)); return; }
  await refreshFn();
- if(res && res.roll_resolved){ _rollAckShown[codeVal] = true; }
+ if(res && res.roll_resolved && !deferAck){ _rollAckShown[codeVal] = true; }
  if(res && res.needs_bot_turn && typeof afterRoll === 'function'){ afterRoll(res); }
 }
 
-async function doRerollFirst(endpoint, codeVal, refreshFn, afterRoll){
+async function doRerollFirst(endpoint, codeVal, refreshFn, afterRoll, deferAck=false){
  const btn = document.getElementById('rerollBtn');
  if(btn) btn.disabled = true;
  const spinEls = Array.from(document.querySelectorAll('#firstRollPopupOverlay .roll-die3d'));
@@ -1630,9 +1630,9 @@ async function doRerollFirst(endpoint, codeVal, refreshFn, afterRoll){
  try{ sfxClick(); }catch(e){}
  const res = await api(endpoint, {uid:getUid(), code:codeVal});
  spinEls.forEach(d => d.classList.remove('roll-die-spinning'));
- if(res===null){ showRetry(t('error'), ()=>doRerollFirst(endpoint, codeVal, refreshFn, afterRoll)); return; }
+ if(res===null){ showRetry(t('error'), ()=>doRerollFirst(endpoint, codeVal, refreshFn, afterRoll, deferAck)); return; }
  await refreshFn();
- if(res && res.roll_resolved){ _rollAckShown[codeVal] = true; }
+ if(res && res.roll_resolved && !deferAck){ _rollAckShown[codeVal] = true; }
  if(res && res.needs_bot_turn && typeof afterRoll === 'function'){ afterRoll(res); }
 }
 
@@ -1670,8 +1670,8 @@ function ckRerollFirst(){ return doRerollFirst('/api/checkers_reroll_first', ckC
 function ckAfterOpeningRoll(res){
  if(res && res.needs_bot_turn) ckRunBotTurn();
 }
-function pdRollFirst(){ pdOppRollSpun=''; return doFirstRoll('/api/pd_roll_first', pdCode, pdRefreshState, pdAfterOpeningRoll); }
-function pdRerollFirst(){ pdOppRollSpun=''; return doRerollFirst('/api/pd_reroll_first', pdCode, pdRefreshState, pdAfterOpeningRoll); }
+function pdRollFirst(){ pdOppRollSpun=''; return doFirstRoll('/api/pd_roll_first', pdCode, pdRefreshState, pdAfterOpeningRoll, true); }
+function pdRerollFirst(){ pdOppRollSpun=''; return doRerollFirst('/api/pd_reroll_first', pdCode, pdRefreshState, pdAfterOpeningRoll, true); }
 function bgRollFirst(){ return doFirstRoll('/api/bg_roll_first', bgCode, bgRefreshState); }
 function bgRerollFirst(){ return doRerollFirst('/api/bg_reroll_first', bgCode, bgRefreshState); }
 

@@ -1156,10 +1156,10 @@ _bg = open("static/backgammon.js").read()
 _pd = open("static/poker_dice.js").read()
 _css = open("static/style.css").read()
 _pd_anim = _pd[_pd.index('async function pdAnimateBotTurn'):_pd.index('function pdToggleKeep')]
-check("_aiDelay(240)" in _pd_anim and "_aiDelay(70)" in _pd_anim
+check("_aiDelay(600)" in _pd_anim and "_aiDelay(220)" in _pd_anim
       and "stopGamePoll('poker_dice')" not in _pd_anim
       and "const MIN_ANIM=250" in _pd,
-      "poker dice opponent animation stays within a short budget without stopping polling")
+      "poker dice bot pacing is deliberate without stopping polling")
 _roll_sfx = _common_src[_common_src.index('function sfxRoll()'): _common_src.index('// ---- AI "thinking"')]
 check('setTimeout(' not in _roll_sfx and 'c.currentTime' in _roll_sfx
       and 'o.start(at)' in _roll_sfx,
@@ -1530,6 +1530,11 @@ check("legalIds.has(c.id)" in _dk_js and "dkHint" in _dk_js,
 _roll_src = _common_src[_common_src.find('function showFirstRollPopup'):_common_src.find('function closeFirstRollPopup')]
 check("if(decisive && proceedFn && !_rollProceedScheduled)" in _roll_src,
       "opening roll auto-advances into the game")
+_first_roll_calls = _common_src[_common_src.index('async function doFirstRoll'): _common_src.index('function bgRollFirst')]
+check("if(res && res.roll_resolved && !deferAck)" in _first_roll_calls
+      and "pdAfterOpeningRoll, true" in _first_roll_calls
+      and "afterRoll, deferAck" in _first_roll_calls,
+      "poker dice waits for its opening-roll result before acknowledging it")
 
 # Contract checks through handle_api (hundreds of handlers above call handlers
 # directly and unwrap tuples, which hid several response-shape regressions).
@@ -1644,9 +1649,25 @@ check('if(cont._scorecardSig===scorecardSig)return;' in _pd_scorecard
       and 'const scorecardSig=JSON.stringify' in _pd_scorecard,
       "poker dice does not rebuild an unchanged scorecard on every roll")
 _pd_anim = _pd_src[_pd_src.index('async function pdAnimateBotTurn'): _pd_src.index('function pdToggleKeep')]
-check("cont.style.minHeight = 'calc(36px + min(52px, 14vw))';" in _pd_anim
+check("cont.style.minHeight = 'min(58px, 15vw)';" in _pd_anim
       and 'cont.offsetHeight' not in _pd_anim,
       "poker dice animation reserves height without forced layout")
+_pd_roll = _pd_src[_pd_src.index('async function pdShowGame'): _pd_src.index('function pdRenderScorecard')]
+check("if(rollDecided && !_rollAckShown[pdCode])" in _pd_roll
+      and "showFirstRollPopup(st, 'pdRollFirst'" in _pd_roll
+      and "showRevealBanner(resultText)" not in _pd_roll,
+      "poker dice keeps the opening roll popup visible until its result is acknowledged")
+_pd_dice = _pd_src[_pd_src.index('function pdRenderDice'): _pd_src.index('async function pdMaybeAnimateOpponent')]
+check("opponent-turn" in _pd_dice and "label.textContent" not in _pd_dice
+      and "pdYourHand" not in _pd_dice and "pdOppHand" not in _pd_dice,
+      "poker dice identifies opponent dice by highlighting them without captions")
+check("await _aiDelay(220)" in _pd_anim and "await _aiDelay(280)" in _pd_anim
+      and "await _aiDelay(600)" in _pd_anim,
+      "poker dice bot pauses between decisions and rerolls")
+check("#pdDice{display:flex" in _css and "gap:12px" in _css
+      and "#pdDice .pd-dot-die{width:min(58px,15vw)" in _css
+      and ".pd-scorecard td{padding:6px 5px" in _css,
+      "poker dice tray has larger spaced dice and taller score rows")
 check('const _statsNumberFormatters=Object.create(null);' in _poll_source
       and 'new Intl.NumberFormat(locale)' in _poll_source,
       "stats number formatters are reused by locale")

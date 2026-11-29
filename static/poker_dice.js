@@ -1,6 +1,5 @@
 // ---- Poker Dice ----
-let pdCode = null, pdState = null, pdKept = new Set(), pdSeenScore='', pdOpeningPending = false, pdOppRollSpun = '', pdAnimating = false, pdRollInFlight = false, _pdResultPopupEl = null;
-let pdOpeningTimer = null;
+let pdCode = null, pdState = null, pdKept = new Set(), pdSeenScore='', pdOppRollSpun = '', pdAnimating = false, pdRollInFlight = false, _pdResultPopupEl = null;
 let _pdBotOpening = false;
 let _lastPDSig = null, _pdRefreshing = false;
 
@@ -199,17 +198,14 @@ async function pdShowGame(st){
  return;
  }
  if(rollDecided && !_rollAckShown[pdCode]){
-  // The opening roll is already resolved server-side. Do not block the
-  // scorecard on the shared popup's 1500ms auto-continue timer; surface the
-  // result as a non-blocking banner while making all 15 categories available.
-  _rollAckShown[pdCode] = true;
-  closeFirstRollPopup();
-  const resultText = {
-   ru: `Вы бросили ${st.my_roll}, соперник — ${st.opp_roll}. ${st.my_turn?'Вы ходите первым.':'Первым ходит соперник.'}`,
-   uk: `Ви кинули ${st.my_roll}, суперник — ${st.opp_roll}. ${st.my_turn?'Ви ходите першими.':'Першим ходить суперник.'}`,
-   en: `You rolled ${st.my_roll}; opponent rolled ${st.opp_roll}. ${st.my_turn?'You go first.':'Opponent goes first.'}`
-  }[lang] || `You rolled ${st.my_roll}; opponent rolled ${st.opp_roll}.`;
-  showRevealBanner(resultText);
+  // Keep the opening dice and first-player result together in the popup.
+  // The shared popup advances after its readable pause, then this refresh
+  // renders the scorecard and starts the bot if it won.
+  showFirstRollPopup(st, 'pdRollFirst', 'pdRerollFirst', {
+   solo: st.solo, code: pdCode,
+   proceedFn: () => { _lastPDSig = null; pdRefreshState(); }
+  });
+  return;
  }
  // Clear kept dice when it's a fresh turn, scored, or no rolls left
  if(!st.dice || st.dice.length === 0 || st.scored || (st.rolls_left === 0 && st.my_turn)){
@@ -305,30 +301,13 @@ function pdRenderDice(st){
  const cont=$('pdDice');
  cont.innerHTML='';
  const dice=st.dice||[];
- const diceTotal = values => values.reduce((total, value) => total + value, 0);
- // We no longer statically replay the opponent's last roll at the start of
- // the player's turn; the throw animation already reveals it. So showOpp is
- // disabled and the player simply sees their own (empty) tray.
  const showOpp = st.my_turn && (!st.dice || st.dice.length === 0);
-
+ const opponentDice = !st.my_turn || showOpp;
  if(st.my_turn || showOpp){
- let labelColor = 'var(--accent-primary)';
- let labelText = '';
- if(showOpp){
- labelColor = 'var(--color-hit)';
- labelText = st.opponent_scored_category ? `${t('pdOppHand')}: ${catName(st.opponent_scored_category)} — ${st.opponent_scored_points} ${t('pdPts')}` : t('pdOppHand');
- } else {
- labelText = st.hand_name ? `${t('pdYourHand')}: ${pdHandName(st.hand_name)} (${diceTotal(dice)} ${t('pdPts')})` : t('pdYourHand');
- }
- const label = document.createElement('div');
-  label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:'+labelColor+';font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
- label.textContent = labelText;
- cont.appendChild(label);
-
  const showDice = showOpp ? (st.opponent_dice||[]) : dice;
  for(let i=0;i<5;i++){
  const die=document.createElement('div');
- die.className='pd-dot-die';
+ die.className='pd-dot-die'+(opponentDice?' opponent-turn':'');
  if(showOpp) die.style.cursor='default';
  const val = showDice[i] || 0;
  die.innerHTML = pdDieInner();
@@ -347,14 +326,10 @@ function pdRenderDice(st){
  cont.appendChild(die);
  }
  } else if(st.solo){
-  // Solo bot turn: show empty dice tray instead of fake all-ones.
-  const label = document.createElement('div');
-  label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--accent-primary);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
-  label.textContent = '' + t('pdOppHand');
-  cont.appendChild(label);
+  // Solo bot turn: show an empty, highlighted tray rather than fake all-ones.
   for(let i=0;i<5;i++){
    const die=document.createElement('div');
-   die.className='pd-dot-die';
+   die.className='pd-dot-die opponent-turn';
    die.style.cursor='default';
    die.innerHTML = pdDieInner();
    const f = die.querySelector('.pd-faces');
@@ -363,18 +338,9 @@ function pdRenderDice(st){
   }
  } else {
  // Multiplayer: the opponent's current dice are live, show them.
- const label = document.createElement('div');
-  label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--accent-primary);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
- if(st.opponent_hand_name){
- label.textContent = `${t('pdOppHand')}: ${pdHandName(st.opponent_hand_name)} (${diceTotal(dice)} ${t('pdPts')})`;
- } else {
- label.textContent = t('pdOppHand');
- }
- cont.appendChild(label);
-
  for(let i=0;i<5;i++){
  const die=document.createElement('div');
- die.className='pd-dot-die';
+ die.className='pd-dot-die opponent-turn';
  die.style.cursor='default';
 
  const val = dice[i] || 0;
@@ -416,18 +382,14 @@ function pdRenderDice(st){
  pdKept = new Set();
 
  const cont = $('pdDice');
- // Reserve the label + dice row height without reading offsetHeight after the
- // batch of DOM/style writes below (which would force a synchronous layout).
- cont.style.minHeight = 'calc(36px + min(52px, 14vw))';
+ // Reserve the enlarged dice row without forcing a synchronous layout read.
+ cont.style.minHeight = 'min(58px, 15vw)';
   cont.innerHTML = '';
-  const label = document.createElement('div');
-   label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--color-hit);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
- cont.appendChild(label);
 
  const diceEls = [];
  for(let i = 0; i < 5; i++){
  const die = document.createElement('div');
- die.className = 'pd-dot-die';
+ die.className = 'pd-dot-die opponent-turn';
  die.style.cursor = 'default';
  die.dataset.idx = i;
  die.innerHTML = pdDieInner();
@@ -458,7 +420,6 @@ function pdRenderDice(st){
  try {
  if (skipFirstRoll && history.length > 0) {
  const entry = history[0];
- label.textContent = `${t('pdThrow')} 1`;
  for(let i = 0; i < 5; i++) setDie(diceEls[i], entry.dice ? (entry.dice[i] || 0) : 0, true);
  }
 
@@ -467,19 +428,15 @@ function pdRenderDice(st){
  const kept = entry.kept || [];
  const rerolled = entry.rerolled || [];
  const isFirst = h === 0;
- label.textContent = isFirst
- ? `${t('pdThrow')} 1`
- : `${t('pdThrow')} ${h + 1} · ${t('pdKept')} ${kept.length}, ${t('pdDiscarded')} ${rerolled.length}`;
-
  if(!isFirst) {
  // Pause to "think" about what to keep
- await _aiDelay(70);
+ await _aiDelay(220);
  for(let i = 0; i < 5; i++){
  if(kept.includes(i)) diceEls[i].classList.add('kept');
  else diceEls[i].classList.remove('kept');
  }
  // Pause to show the kept selection before rolling
- await _aiDelay(70);
+ await _aiDelay(280);
  } else {
  for(let i = 0; i < 5; i++) diceEls[i].classList.remove('kept');
  }
@@ -487,34 +444,29 @@ function pdRenderDice(st){
  sfxRoll();
  const spinEls = isFirst ? diceEls : rerolled.map(i => diceEls[i]);
  for(const el of spinEls) el.classList.add('rolling');
- await _aiDelay(240);
+ await _aiDelay(600);
  for(const el of spinEls) el.classList.remove('rolling');
  // Set the final faces once, after the rotation ends.
  for(let i = 0; i < 5; i++) setDie(diceEls[i], entry.dice ? (entry.dice[i] || 0) : 0);
- await _aiDelay(50);
+ await _aiDelay(160);
  }
 
  // If the bot stopped before using all 3 rolls, it means it decided to keep all 5 dice.
  // Highlight them so the user understands why the bot isn't rerolling!
  if (history.length < 3) {
- await _aiDelay(100);
+ await _aiDelay(220);
  for(let i = 0; i < 5; i++) diceEls[i].classList.add('kept');
  }
 
  // Brief "thinking" beat before revealing the bot's chosen category.
- await _aiDelay(100);
-
- const catNameStr = cat ? catName(cat) : '';
- label.textContent = cat
-     ? `${t('pdOppHand')}: ${catNameStr} — ${pts || 0} ${t('pdPts')}`
-     : t('pdOppHand');
+ await _aiDelay(280);
  
  if (cat) {
  const row = document.querySelector(`#pdScorecardEl tr[data-cat="${cat}"]`);
  if (row) {
  row.style.transition = '';
  row.style.backgroundColor = 'var(--accent-primary)';
- await _aiDelay(100);
+ await _aiDelay(280);
  
  const oppCell = row.querySelectorAll('.cat-score')[1];
  if (oppCell) {
@@ -730,41 +682,9 @@ async function pdRunBotTurn(){
 // Fix: re-check the CURRENT server state before ever starting a bot turn
 // here, instead of trusting a flag that can go stale during the 700ms wait.
 function pdAfterOpeningRoll(){
- if(pdOpeningPending) return;
- pdOpeningPending = true;
- const myCode = pdCode;
- pdOpeningTimer = setTimeout(async () => {
- pdOpeningPending = false;
-  if(pdCode !== myCode) return;
-  if(_pdBotOpening || pdAnimating) return;   // already running (or just finished) via pdShowGame -> pdRunBotTurn
-
-  // Re-fetch the authoritative state instead of trusting the stale pdState
-  // captured before this delay: if the bot's turn already completed while
-  // we were waiting, my_turn is true again and there is nothing to do here.
-  const res = await api('/api/pd_state', {uid:getUid(), code:myCode});
-  if(pdCode !== myCode) return;
-  if(!res || !res.ok) return;
-  const st = res.state;
-  if(!(st.solo && st.phase==='playing' && !st.my_turn)) {
-    // Bot's opening turn is already done (or the game moved on) -- just
-    // make sure the popup is closed and the board reflects the real state.
-    _rollAckShown[pdCode] = true;
-    closeFirstRollPopup();
-    if(!_pdBotOpening && !pdAnimating) pdShowGame(st);
-    return;
-  }
-
-  _rollAckShown[pdCode] = true;
- closeFirstRollPopup();
- pdState = st;
- pdRenderScorecard(st);
- pdRenderDice(st);
- pdRenderActions(st);
- pdRenderInfo(st);
-
- _pdBotOpening = true;
- try { await pdRunBotTurn(); } finally { _pdBotOpening = false; }
- }, 700);
+ // pdShowGame starts the bot only after the opening-roll popup's own
+ // acknowledgement timer refreshes the authoritative state. A second timer
+ // here used to close that popup early and race the visible result.
 }
 
 function pdRenderResult(st){
@@ -866,7 +786,6 @@ function closePdResultPopup(){
 
 function leavePdGame(){
  stopGamePoll('poker_dice');
- if(pdOpeningTimer){clearTimeout(pdOpeningTimer);pdOpeningTimer=null;}
  pdAnimating=false;
  // pd_game code stays in localStorage so the main menu's active-games bar can resume it
  pdCode=null; pdState=null;
