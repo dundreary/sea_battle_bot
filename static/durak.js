@@ -16,7 +16,7 @@ function dkRank(card){ return DK_RANK_LABEL[card.rank] || String(card.rank); }
 function dkSuit(card){ return DK_SUIT_SYMBOL[card.suit] || card.suit; }
 function dkCardHtml(card, small){
  const cls = (['H','D'].indexOf(card.suit) >= 0 ? 'red' : 'black') + (small ? ' small' : '');
- return `<span class="dk-card ${cls}" role="img" aria-label="${dkRank(card)}${dkSuit(card)}"><span class="dk-rank">${dkRank(card)}</span><span class="dk-suit">${dkSuit(card)}</span></span>`;
+ return `<span class="dk-card ${cls}" role="img" aria-label="${dkRank(card)}${dkSuit(card)}"><span class="dk-rank-chip">${dkRank(card)}</span><span class="dk-suit">${dkSuit(card)}</span></span>`;
 }
 function dkValid(code, seq){ return code===dkCode && seq===dkSeq; }
 
@@ -169,7 +169,7 @@ function dkRender(st){
  const mine = st.phase==='waiting' ? t('durakWaiting') :
    (st.my_turn ? t('durakYourTurn') : t('durakOpponentTurn'));
  dkSetHtml('dkInfo', `<span><b>${t('durak')}</b> · ${st.code}</span><span>${role} · ${mine}</span>`);
- dkSetHtml('dkStats', `<span>${t('durakDeck')}: <b>${st.deck_count}</b></span><span>${t('durakCardsLeft')}: <b>${st.opponent_count}</b></span><span>${t('durakTrump')}: ${st.trump_card ? dkCardHtml(st.trump_card,true) : '—'}</span>`);
+ dkSetHtml('dkStats', `<span class="dk-deck-count">${st.deck_count>0?'<span class="dk-card-back" aria-hidden="true"></span>':''}<span>${t('durakDeck')}: <b>${st.deck_count}</b></span></span><span>${t('durakCardsLeft')}: <b>${st.opponent_count}</b></span><span>${t('durakTrump')}: ${st.trump_card ? dkCardHtml(st.trump_card,true) : '—'}</span>`);
  let hint='';
  if(st.phase==='waiting') hint=t('durakCodeHint');
  else if(st.phase==='finished') hint='';
@@ -212,7 +212,7 @@ function dkRender(st){
  });
  }
  dkSetHtml('dkHand', st.hand.length
-   ? st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', '+t('durakCardAvailable'):''}" ${legalIds.has(c.id)?'':'disabled'}><span class="dk-rank">${dkRank(c)}</span><span class="dk-suit">${dkSuit(c)}</span></button>`).join('')
+   ? st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', '+t('durakCardAvailable'):''}" ${legalIds.has(c.id)?'':'disabled'}><span class="dk-rank-chip">${dkRank(c)}</span><span class="dk-suit">${dkSuit(c)}</span></button>`).join('')
    : `<span style="color:var(--text-hint);font-size:13px">—</span>`);
  const acts=[];
  for(const a of st.legal_actions){

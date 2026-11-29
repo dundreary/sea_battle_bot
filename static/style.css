@@ -307,13 +307,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .ana-base-word.show .revealed{display:inline}
 
 .pd-dice{display:flex;gap:8px;justify-content:center;margin:18px auto;flex-wrap:wrap;align-items:center;min-height:min(70px,18vw);width:100%;max-width:340px}
-/* The live dice tray (#pdDice) is a centered row of dice with a stable height. */
-#pdDice{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px;min-height:min(70px,18vw);width:100%;max-width:340px;margin:8px auto 22px}
-#pdDice .pd-dot-die{width:min(58px,15vw);height:min(58px,15vw)}
+/* The live dice tray (#pdDice) stays a centered flex row with stable height. */
+#pdDice{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;min-height:min(70px,18vw);width:100%;max-width:340px;margin:8px auto 22px}
 .pd-dot-die{width:min(52px,14vw);height:min(52px,14vw);aspect-ratio:1;flex-shrink:0;box-sizing:border-box;background:linear-gradient(135deg,var(--bg-board),var(--bg-board-alt));border-radius:12px;display:grid;grid-template-rows:1fr 1fr 1fr;grid-template-columns:1fr 1fr 1fr;padding:0;cursor:pointer;transition:transform 120ms ease, opacity 120ms ease, border-color 120ms ease;user-select:none;position:relative;overflow:hidden;transform-origin:center center;box-shadow:0 10px 22px rgba(0,0,0,.45),inset 0 2px 5px rgba(255,255,255,.1),inset 0 -3px 7px rgba(0,0,0,.12);border:1px solid var(--border-color)}
 .pd-dot-die .dot{width:9px;height:9px;background:radial-gradient(circle at 30% 22%,var(--accent-primary-light),var(--accent-primary) 55%,var(--accent-primary-alt) 100%);border-radius:50%;justify-self:center;align-self:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
 .pd-dot-die.kept{box-shadow:0 0 0 3px var(--accent-primary-light),0 0 14px rgba(0,208,132,.25),inset 0 2px 4px rgba(255,255,255,.1),inset 0 -3px 6px rgba(0,0,0,.1);background:linear-gradient(135deg,var(--bg-board),var(--bg-board-alt))}
-.pd-dot-die.opponent-turn{outline:2px solid var(--color-hit);outline-offset:2px;filter:drop-shadow(0 0 4px rgba(176,64,64,.55))}
 .pd-dot-die.discarded{opacity:.38;filter:grayscale(.6)}
 .pd-dot-die.discarded::after{content:'';position:absolute;top:-8px;right:-4px;font-size:13px;line-height:1;color:var(--color-miss,#7fd)}
 .pd-opp-history{margin:6px auto 4px;width:100%;max-width:340px;text-align:center}
@@ -461,9 +459,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .bg-point-split.top{align-items:flex-start}
 .bg-stack{display:flex;flex-direction:column;align-items:center;flex:1;min-width:0}
 .bg-stack.top{align-items:flex-start}
-.bg-checker{width:clamp(30px,9vw,44px);height:clamp(30px,9vw,44px);border-radius:50%;margin:1px 0;flex-shrink:0;box-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .12s;cursor:pointer}
-.bg-checker.white{background:radial-gradient(circle at 35% 35%, #fffdf5, #ede0c4);border:2px solid #b8975f}
-.bg-checker.black{background:radial-gradient(circle at 35% 35%, #4a2f1c, #1c1108);border:2px solid #8a5a2e}
+.bg-checker{position:relative;width:clamp(30px,9vw,44px);height:clamp(30px,9vw,44px);border-radius:50%;margin:1px 0;flex-shrink:0;box-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .12s;cursor:pointer}
+.bg-checker.white{background:#f4ead2;border:3px solid #c8a24a;box-shadow:inset 0 0 0 2px #fff8,inset 0 0 0 5px #c8a24a55,0 2px 3px #0008}
+.bg-checker.black{background:#2b2f2d;border:3px solid #b0402f;box-shadow:inset 0 0 0 2px #ffffff18,inset 0 0 0 5px #b0402f66,0 2px 3px #0008}
+.bg-checker::after{content:"";position:absolute;inset:6px;border-radius:50%;border:1px solid rgba(255,255,255,.32);pointer-events:none}
 .bg-checker.selected{outline:3px solid #FFD700;outline-offset:-2px;z-index:2}
 .bg-checker.highlight{outline:3px solid #66BB6A;outline-offset:-2px;z-index:2}
 .bg-count{font-size:11px;font-weight:700;line-height:1;margin:1px 0;padding:2px 4px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;white-space:nowrap}
@@ -624,7 +623,7 @@ don't look "strange" — overrides the shared dieThrow animation. */
   .bg-half { min-width: 0; }
   .bg-row { min-height: 0; }
   .bg-stack { width: 100%; }
-  .bg-checker { width: 94%; height: auto; aspect-ratio: 1; margin: 0; border-width: 1px !important; }
+  .bg-checker { width: 94%; height: auto; aspect-ratio: 1; margin: 0; }
   .bg-point-split .bg-stack { width: 50%; }
   .bg-bar-v { flex: 0 0 18px; min-width: 18px; margin: 0 2px; padding: 1px; }
   .bg-bar-v .bg-checker { width: 100%; }
@@ -639,18 +638,14 @@ don't look "strange" — overrides the shared dieThrow animation. */
 }
 
 /* Backgammon portrait table, matching the approved compact layout. */
-.bg-player-row{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;font-size:13px;font-weight:600;color:var(--text-secondary)}
 @media (max-width:600px) and (orientation:portrait){
  .main.bg-mode{padding-top:36px}
  .bg-mode .status,.bg-mode .status.battle{font-weight:700}
- .bg-player-row{border-bottom:1px solid;margin:0 8px}
  .bg-board-h{background:#50382d;border:5px solid #50382d;padding:0}
  .bg-half{background:#e6cba4}
  .bg-point::before,.bg-point.top::before{background:#f4e7cd}
  .bg-point.alt::before,.bg-point.top.alt::before{background:#b76b51}
  .bg-bar-v,.bg-off-col{background:#50382d;box-shadow:none;border:0}
- .bg-checker.white{background:#faf4e6;border-color:#b7aa98}
- .bg-checker.black{background:#303b36;border-color:#18211d}
 }
 .bg-board-h{position:relative}
 .bg-bar-summary{display:none}
@@ -670,7 +665,6 @@ don't look "strange" — overrides the shared dieThrow animation. */
 @media (max-width:600px) and (orientation:portrait){
  .main.bg-mode{background:#102033;color:#f3ead8}
  .bg-mode .status,.bg-mode .status.battle{color:#e3c888}
- .bg-player-row{color:#e8e0d2;border-color:#344453}
  .bg-board-h{height:clamp(400px, 62dvh, 590px)}
  .bg-mode .bg-info{color:#c1cbd0}
  .bg-mode #bgActions .btn.outline{color:#d1dce1;border-color:#78909b}
@@ -678,10 +672,7 @@ don't look "strange" — overrides the shared dieThrow animation. */
  .bg-mode .bg-die::after{display:none}
 }
 @media (max-width:600px) and (orientation:portrait){
- .bg-checker.white{background:radial-gradient(circle at 32% 26%,#fffef8 0,#f3e8d0 50%,#c6ad86 100%);box-shadow:inset 0 1px 2px #fff,inset 0 -2px 3px #8b745766,0 1px 2px #291b1580}
- .bg-checker.black{background:radial-gradient(circle at 32% 26%,#66746b 0,#35453d 48%,#151f1b 100%);box-shadow:inset 0 1px 2px #a1b0a080,inset 0 -2px 3px #070d0a,0 1px 2px #291b1580}
  .bg-point-split .bg-checker{width:100%}
- .bg-player-row{gap:6px;flex-wrap:wrap}
 }
 /* Bar counters provide a clear touch target for either player's checker. */
 @media (max-width:600px) and (orientation:portrait){
@@ -725,13 +716,13 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .dk-pair{display:flex;align-items:center;gap:6px}
 .dk-pair-marker{color:var(--text-hint);font-size:13px}
 #dkHand{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
-.dk-card{flex:0 0 auto;width:52px;height:76px;border:1px solid var(--border-color);border-radius:7px;background:linear-gradient(160deg,var(--bg-board-alt),var(--bg-dark));display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Georgia,serif;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer;user-select:none;touch-action:manipulation;transition:transform 120ms var(--ease-out),border-color 120ms ease}
-.dk-card .dk-rank{font-size:22px;line-height:1}
+.dk-card{flex:0 0 auto;width:52px;height:76px;border:1px solid #c8a24a;border-radius:7px;background:#f8f1de;color:#171717;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-family:Georgia,serif;font-weight:700;box-shadow:inset 0 0 0 2px #fff9,0 2px 4px #0007;cursor:pointer;user-select:none;touch-action:manipulation;transition:transform 120ms var(--ease-out),border-color 120ms ease}
+.dk-card .dk-rank-chip{width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:#c8a24a22;padding:1px 2px;font-size:16px;line-height:1}
 .dk-card .dk-suit{font-size:18px;line-height:1.2}
-.dk-card.red{color:#e06b6b}
-.dk-card.black{color:#dfe8f2}
+.dk-card.red{color:#c52636}
+.dk-card.black{color:#171717}
 .dk-card.small{width:42px;height:62px;cursor:default}
-.dk-card.small .dk-rank{font-size:18px}
+.dk-card.small .dk-rank-chip{width:19px;height:19px;font-size:13px}
 .dk-card.small .dk-suit{font-size:14px}
 .dk-card.selected{border-color:var(--durak-accent);box-shadow:0 0 0 2px var(--durak-accent);transform:translateY(-4px)}
 .dk-card:disabled{opacity:.45;cursor:not-allowed}
@@ -745,7 +736,7 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .bg-bar-summary,.bg-bar-summary:has(.bg-bear-off),.bg-bar-summary.has-checkers{display:flex;position:absolute;inset:auto 0;top:50%;bottom:auto;height:44px;transform:translateY(-50%);align-items:center;justify-content:space-evenly;gap:2px;background:#50382d;z-index:5;pointer-events:none}
 .bg-board-h:has(.bg-bear-off),.bg-board-h:has(.bg-bar-summary.has-checkers){margin-bottom:0}
 .bg-bar-summary:has(.bg-center-dice) .bg-bar-item.empty{display:none}
-.bg-center-dice{display:flex;flex-wrap:nowrap;gap:3px;margin:0;align-items:center;justify-content:center}
+.bg-center-dice{display:flex;flex-wrap:nowrap;gap:7px;margin:0;align-items:center;justify-content:center}
 .bg-center-dice .bg-die,.bg-mode .bg-center-dice .bg-die{width:29px;height:29px;font-size:24px;line-height:1;border-radius:5px;box-shadow:0 2px 3px #0006;flex:none}
 .bg-center-dice .bg-die.rolling{animation:bgDiceTumble 1s ease-in-out both}
 .bg-bar-summary .bg-bear-off{min-height:34px;margin:0;padding:0 8px;font-size:12px}
@@ -758,6 +749,7 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .bg-half{gap:56px}
 .bg-bar-summary,.bg-bar-summary:has(.bg-bear-off),.bg-bar-summary.has-checkers{height:56px}
 .bg-center-dice .pd-dot-die,.bg-mode .bg-center-dice .pd-dot-die{width:clamp(30px,9vw,40px);height:clamp(30px,9vw,40px);background:linear-gradient(135deg,#f8ecd5,#d9bf95);border:1px solid #b8975f;border-radius:9px;box-shadow:0 3px 6px #0006,inset 0 1px 3px #ffffff80}
+.bg-center-dice .opponent-roll{border:0!important;box-shadow:none!important}
 .bg-center-dice .pd-dot-die.rolling{animation:pdSpin .45s linear infinite}
 .bg-center-dice .pd-face .dot{width:clamp(5px,1.5vw,7px);height:clamp(5px,1.5vw,7px);background:#50382d}
 .bg-bar-item .bg-bar-chip{width:18px;height:18px}
@@ -774,14 +766,17 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 /* Durak v2 — wide fixed table (variant 1), classic palette tokens. */
 #dkStats{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--text-secondary);padding:6px 8px;margin-bottom:6px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-board)}
 #dkStats b{color:var(--durak-accent);font-variant-numeric:tabular-nums}
+.dk-deck-count{display:inline-flex;align-items:center;gap:6px}
+.dk-card-back{position:relative;width:24px;height:34px;flex:none;box-sizing:border-box;border:1px solid #c8a24a;border-radius:4px;background:radial-gradient(circle at 40% 30%,#1d6a50,#0e3f31)}
+.dk-card-back::after{content:'';position:absolute;inset:3px;border:2px dashed #c8a24a;border-radius:2px;box-shadow:inset 0 0 0 2px #0e3f31,inset 0 0 0 3px #c8a24a55}
 #dkTable{height:150px;min-height:150px;max-height:150px;width:100%;display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:10px;overflow-x:auto;overflow-y:hidden;margin:0 0 8px;padding:8px;border:2px solid var(--border-color);border-radius:10px;background:var(--bg-board)}
 #dkTable .dk-pair{flex:0 0 auto;display:flex;align-items:center;gap:6px;min-width:max-content}
 #dkTable .dk-pair-marker{font-size:18px;color:var(--text-hint)}
 #dkTable .dk-card{width:40px;height:56px;flex:0 0 auto}
-#dkTable .dk-card .dk-rank{font-size:20px}
+#dkTable .dk-card .dk-rank-chip{width:20px;height:20px;font-size:14px}
 #dkTable .dk-card .dk-suit{font-size:22px}
 #dkHand{height:64px;min-height:64px;max-height:64px;width:100%;display:flex;flex-wrap:nowrap;gap:6px;align-items:center;overflow-x:auto;overflow-y:hidden;padding:4px 2px;margin:0}
 #dkHand .dk-card{width:38px;height:54px;flex:0 0 auto}
-#dkHand .dk-card .dk-rank{font-size:18px}
+#dkHand .dk-card .dk-rank-chip{width:18px;height:18px;font-size:13px}
 #dkHand .dk-card .dk-suit{font-size:20px}
 #dkHint{min-height:18px;margin:0 0 6px;font-size:12.5px;color:var(--durak-accent);text-align:center}

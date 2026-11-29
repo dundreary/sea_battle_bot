@@ -1559,6 +1559,17 @@ check(".filter(e=>e.actor!==st.my_color).slice(-4)" in _bg_js
 _arrow_frag = _bg_js[_bg_js.index('barSummary.insertBefore(diceDiv'):_bg_js.index('const bearOff=document.createElement')]
 check('if(st.can_undo_move){' in _arrow_frag,
       "undo arrow renders outside the bear-off selection branch")
+_bg_board_render = _bg[_bg.index('function bgRenderBoard'): _bg.index('function bgUpdateSelectionVisuals')]
+_bg_selection_render = _bg[_bg.index('function bgUpdateSelectionVisuals'): _bg.index('function bgRenderDice')]
+check('st.legal_moves?.some(seq=>seq.some(m=>m[0]===idx))' in _bg_board_render
+      and 'legal.some(seq=>seq.some(m=>m[0]===idx))' in _bg_selection_render,
+      "backgammon source selection checks moves inside legal move sequences")
+check('cont.append(wrap);' in _bg_js and 'bg-player-row' not in _bg_js
+      and 'st.last_roll.slice' not in _bg_js
+      and '.bg-center-dice{display:flex;flex-wrap:nowrap;gap:7px' in css_content
+      and "opponentRoll?' opponent-roll':''" in _bg_js
+      and '.bg-center-dice .opponent-roll{border:0!important;box-shadow:none!important}' in css_content,
+      "backgammon hides player/roll captions and spaces the shared dice")
 _bg_select_fn = _bg_js[_bg_js.index('async function bgSelectSource'): _bg_js.index('async function bgDoMove')]
 check('bgUpdateSelectionVisuals(bgState)' in _bg_select_fn
       and 'bgRenderBoard(bgState)' not in _bg_select_fn
@@ -1649,7 +1660,7 @@ check('if(cont._scorecardSig===scorecardSig)return;' in _pd_scorecard
       and 'const scorecardSig=JSON.stringify' in _pd_scorecard,
       "poker dice does not rebuild an unchanged scorecard on every roll")
 _pd_anim = _pd_src[_pd_src.index('async function pdAnimateBotTurn'): _pd_src.index('function pdToggleKeep')]
-check("cont.style.minHeight = 'min(58px, 15vw)';" in _pd_anim
+check("cont.style.minHeight = 'calc(36px + min(52px, 14vw))';" in _pd_anim
       and 'cont.offsetHeight' not in _pd_anim,
       "poker dice animation reserves height without forced layout")
 _pd_roll = _pd_src[_pd_src.index('async function pdShowGame'): _pd_src.index('function pdRenderScorecard')]
@@ -1658,16 +1669,19 @@ check("if(rollDecided && !_rollAckShown[pdCode])" in _pd_roll
       and "showRevealBanner(resultText)" not in _pd_roll,
       "poker dice keeps the opening roll popup visible until its result is acknowledged")
 _pd_dice = _pd_src[_pd_src.index('function pdRenderDice'): _pd_src.index('async function pdMaybeAnimateOpponent')]
-check("opponent-turn" in _pd_dice and "label.textContent" not in _pd_dice
-      and "pdYourHand" not in _pd_dice and "pdOppHand" not in _pd_dice,
-      "poker dice identifies opponent dice by highlighting them without captions")
+check("label.textContent = labelText" in _pd_dice
+      and "pdYourHand" in _pd_dice and "pdOppHand" in _pd_dice
+      and "opponent-turn" not in _pd_dice and "label.textContent = isFirst" in _pd_anim,
+      "poker dice keeps turn captions and reroll counts without opponent outline")
 check("await _aiDelay(220)" in _pd_anim and "await _aiDelay(280)" in _pd_anim
       and "await _aiDelay(600)" in _pd_anim,
       "poker dice bot pauses between decisions and rerolls")
-check("#pdDice{display:flex" in _css and "gap:12px" in _css
-      and "#pdDice .pd-dot-die{width:min(58px,15vw)" in _css
+_pd_tray_css = _css[_css.index('#pdDice{'): _css.index('.pd-dot-die{')]
+check("#pdDice{display:flex" in _pd_tray_css and "gap:12px" not in _pd_tray_css
+      and ".pd-dot-die{width:min(52px,14vw)" in _css
+      and ".pd-dot-die.opponent-turn" not in _css
       and ".pd-scorecard td{padding:6px 5px" in _css,
-      "poker dice tray has larger spaced dice and taller score rows")
+      "poker dice restores original die size and spacing without opponent outline")
 check('const _statsNumberFormatters=Object.create(null);' in _poll_source
       and 'new Intl.NumberFormat(locale)' in _poll_source,
       "stats number formatters are reused by locale")
@@ -1676,5 +1690,19 @@ check("if(key==='sb_name')" in _poll_source and "onblur=\"flushPlayerNamePrefere
 check('id="dkStats"' in _durak_html and '#dkTable{height:150px' in css_content
       and '#dkHand{height:64px' in css_content,
       "Durak v2 uses fixed 150px table, 64px hand and always-visible stats")
+_durak_js = open("static/durak.js").read()
+check('dk-rank-chip' in _durak_js and 'dk-card-back' in _durak_js
+      and '.dk-card .dk-rank-chip{' in css_content
+      and '.dk-card{flex:0 0 auto;width:52px;height:76px;border:1px solid #c8a24a;border-radius:7px;background:#f8f1de' in css_content
+      and 'background:#c8a24a22;padding:1px 2px' in css_content
+      and 'background:radial-gradient(circle at 40% 30%,#1d6a50,#0e3f31)' in css_content
+      and 'border:2px dashed #c8a24a' in css_content
+      and '#dkTable{height:150px;min-height:150px;max-height:150px;width:100%;display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:10px;overflow-x:auto;overflow-y:hidden;margin:0 0 8px;padding:8px;border:2px solid var(--border-color);border-radius:10px;background:var(--bg-board)}' in css_content,
+      "Durak cards use cream chip-index faces and a green/gold deck back")
+check('.bg-checker.white{background:#f4ead2;border:3px solid #c8a24a;box-shadow:inset 0 0 0 2px #fff8,inset 0 0 0 5px #c8a24a55,0 2px 3px #0008}' in css_content
+      and '.bg-checker.black{background:#2b2f2d;border:3px solid #b0402f;box-shadow:inset 0 0 0 2px #ffffff18,inset 0 0 0 5px #b0402f66,0 2px 3px #0008}' in css_content
+      and '.bg-checker::after{content:"";position:absolute;inset:6px;border-radius:50%;border:1px solid rgba(255,255,255,.32);pointer-events:none}' in css_content
+      and 'border-width:1px !important' not in css_content,
+      "Backgammon checkers use approved white/gold and black/red chip style at mobile sizes")
 
 print("\nALL SMOKE TESTS PASSED")

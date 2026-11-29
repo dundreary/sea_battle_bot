@@ -188,7 +188,7 @@ async function bgShowGame(st, keepSelection=false){
     for(const event of opponentEvents){
      if(bgCode!==code) break;
      const view={...st,board:event.board,bar:event.bar,off:event.off,head_black:event.head_black,
-      my_turn:false,legal_moves:[],last_move:event.move?[event.move]:[],_displayDice:event.dice,
+      my_turn:false,legal_moves:[],last_move:event.move?[event.move]:[],last_roller:event.actor,_displayDice:event.dice,
       _animateDice:event.kind==='roll'};
      bgRenderBoard(view);
      if(event.kind==='roll') _bgLastDiceSig=(event.dice||[]).join(',');
@@ -331,7 +331,7 @@ function bgRenderBoard(st){
  if(!myTurn)return;
  if(bgSelected===idx){e.stopPropagation();bgSelectSource(idx);return;}
  if(bgSelected!==null && bgMoveTargets.includes(idx)){e.stopPropagation();bgDoMove(bgSelected,idx);return;}
- if(bgSelected===null && st.legal_moves?.some(m=>m[0]===idx)){
+ if(bgSelected===null && st.legal_moves?.some(seq=>seq.some(m=>m[0]===idx))){
  e.stopPropagation();bgSelectSource(idx);
  }
  };
@@ -397,9 +397,10 @@ function bgRenderBoard(st){
  // animation tied to a new roll, not to using an already rolled die.
  const signature=displayDice.slice().sort((a,b)=>a-b).join(',');
  const animate=!!st._animateDice || (!st._displayDice && signature!==_bgLastDiceSig);
+ const opponentRoll=st.last_roller!=null && st.last_roller!==st.my_color;
  for(let i=0;i<displayDice.length;i++){
   const die=document.createElement('span');
-  die.className='bg-die pd-dot-die'+(!st._displayDice && i<(st.used_dice||0)?' used':'')+(animate?' rolling':'');
+  die.className='bg-die pd-dot-die'+(opponentRoll?' opponent-roll':'')+(!st._displayDice && i<(st.used_dice||0)?' used':'')+(animate?' rolling':'');
   die.innerHTML=pdDieInner();
   const faces=die.querySelector('.pd-faces');
   if(faces) faces.style.transform='translateY(-'+((displayDice[i]-1)*100/6)+'%)';
@@ -430,23 +431,7 @@ function bgRenderBoard(st){
  wrap.appendChild(barSummary);
 
  cont.innerHTML='';
- const labels={ru:['Соперник','Вы','Снято'],uk:['Суперник','Ви','Знято'],en:['Opponent','You','Off']}[lang] || ['Opponent','You','Off'];
- const myIndex=st.my_color===-1?1:0;
- const playerRow=(name,count)=>{
- const row=document.createElement('div');
- row.className='bg-player-row';
- const label=document.createElement('span'); label.textContent=name;
- const score=document.createElement('span'); score.textContent=labels[2]+' '+count;
- row.append(label,score); return row;
- };
- const opponentRow=playerRow((myIndex===0?'● ':'○ ')+labels[0],off[1-myIndex]||0);
- if(st.last_roller && st.last_roller!==st.my_color && st.last_roll && st.last_roll.length){
- const roll=document.createElement('span');
- const rollLabel={ru:'Бросок',uk:'Кидок',en:'Roll'}[lang] || 'Roll';
- roll.textContent=rollLabel+': '+st.last_roll.slice(0,2).join(' · ');
- opponentRow.insertBefore(roll,opponentRow.lastChild);
- }
- cont.append(opponentRow,wrap,playerRow((myIndex===0?'○ ':'● ')+labels[1],off[myIndex]||0));
+ cont.append(wrap);
  cont.onclick=()=>{
  if(bgSelected!==null){
  bgSelected=null;
@@ -464,7 +449,7 @@ function bgUpdateSelectionVisuals(st=bgState){
  const legal=st.legal_moves||[];
  for(const point of cont.querySelectorAll('.bg-point[data-bg-point]')){
   const idx=Number(point.dataset.bgPoint);
-  const source=!!st.my_turn&&bgSelected===null&&legal.some(m=>m[0]===idx);
+  const source=!!st.my_turn&&bgSelected===null&&legal.some(seq=>seq.some(m=>m[0]===idx));
   const target=!!st.my_turn&&bgSelected!==null&&bgMoveTargets.includes(idx);
   point.classList.toggle('bg-target',target);
   point.style.cursor=(source||target)?'pointer':'';

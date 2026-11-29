@@ -301,13 +301,26 @@ function pdRenderDice(st){
  const cont=$('pdDice');
  cont.innerHTML='';
  const dice=st.dice||[];
+ const diceTotal = values => values.reduce((total, value) => total + value, 0);
  const showOpp = st.my_turn && (!st.dice || st.dice.length === 0);
- const opponentDice = !st.my_turn || showOpp;
  if(st.my_turn || showOpp){
+ let labelColor = 'var(--accent-primary)';
+ let labelText = '';
+ if(showOpp){
+ labelColor = 'var(--color-hit)';
+ labelText = st.opponent_scored_category ? `${t('pdOppHand')}: ${catName(st.opponent_scored_category)} — ${st.opponent_scored_points} ${t('pdPts')}` : t('pdOppHand');
+ } else {
+ labelText = st.hand_name ? `${t('pdYourHand')}: ${pdHandName(st.hand_name)} (${diceTotal(dice)} ${t('pdPts')})` : t('pdYourHand');
+ }
+ const label = document.createElement('div');
+ label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:'+labelColor+';font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
+ label.textContent = labelText;
+ cont.appendChild(label);
+
  const showDice = showOpp ? (st.opponent_dice||[]) : dice;
  for(let i=0;i<5;i++){
  const die=document.createElement('div');
- die.className='pd-dot-die'+(opponentDice?' opponent-turn':'');
+ die.className='pd-dot-die';
  if(showOpp) die.style.cursor='default';
  const val = showDice[i] || 0;
  die.innerHTML = pdDieInner();
@@ -326,10 +339,14 @@ function pdRenderDice(st){
  cont.appendChild(die);
  }
  } else if(st.solo){
-  // Solo bot turn: show an empty, highlighted tray rather than fake all-ones.
+  // Solo bot turn: show empty dice tray instead of fake all-ones.
+  const label = document.createElement('div');
+  label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--accent-primary);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
+  label.textContent = '' + t('pdOppHand');
+  cont.appendChild(label);
   for(let i=0;i<5;i++){
    const die=document.createElement('div');
-   die.className='pd-dot-die opponent-turn';
+   die.className='pd-dot-die';
    die.style.cursor='default';
    die.innerHTML = pdDieInner();
    const f = die.querySelector('.pd-faces');
@@ -338,9 +355,18 @@ function pdRenderDice(st){
   }
  } else {
  // Multiplayer: the opponent's current dice are live, show them.
+ const label = document.createElement('div');
+ label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--accent-primary);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
+ if(st.opponent_hand_name){
+ label.textContent = `${t('pdOppHand')}: ${pdHandName(st.opponent_hand_name)} (${diceTotal(dice)} ${t('pdPts')})`;
+ } else {
+ label.textContent = t('pdOppHand');
+ }
+ cont.appendChild(label);
+
  for(let i=0;i<5;i++){
  const die=document.createElement('div');
- die.className='pd-dot-die opponent-turn';
+ die.className='pd-dot-die';
  die.style.cursor='default';
 
  const val = dice[i] || 0;
@@ -382,14 +408,17 @@ function pdRenderDice(st){
  pdKept = new Set();
 
  const cont = $('pdDice');
- // Reserve the enlarged dice row without forcing a synchronous layout read.
- cont.style.minHeight = 'min(58px, 15vw)';
+ // Reserve the label + dice row height without forcing a synchronous layout read.
+ cont.style.minHeight = 'calc(36px + min(52px, 14vw))';
   cont.innerHTML = '';
+  const label = document.createElement('div');
+  label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--color-hit);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
+  cont.appendChild(label);
 
  const diceEls = [];
  for(let i = 0; i < 5; i++){
  const die = document.createElement('div');
- die.className = 'pd-dot-die opponent-turn';
+ die.className = 'pd-dot-die';
  die.style.cursor = 'default';
  die.dataset.idx = i;
  die.innerHTML = pdDieInner();
@@ -420,6 +449,7 @@ function pdRenderDice(st){
  try {
  if (skipFirstRoll && history.length > 0) {
  const entry = history[0];
+ label.textContent = `${t('pdThrow')} 1`;
  for(let i = 0; i < 5; i++) setDie(diceEls[i], entry.dice ? (entry.dice[i] || 0) : 0, true);
  }
 
@@ -428,6 +458,9 @@ function pdRenderDice(st){
  const kept = entry.kept || [];
  const rerolled = entry.rerolled || [];
  const isFirst = h === 0;
+ label.textContent = isFirst
+ ? `${t('pdThrow')} 1`
+ : `${t('pdThrow')} ${h + 1} · ${t('pdKept')} ${kept.length}, ${t('pdDiscarded')} ${rerolled.length}`;
  if(!isFirst) {
  // Pause to "think" about what to keep
  await _aiDelay(220);
@@ -460,7 +493,11 @@ function pdRenderDice(st){
 
  // Brief "thinking" beat before revealing the bot's chosen category.
  await _aiDelay(280);
- 
+ const catNameStr = cat ? catName(cat) : '';
+ label.textContent = cat
+     ? `${t('pdOppHand')}: ${catNameStr} — ${pts || 0} ${t('pdPts')}`
+     : t('pdOppHand');
+
  if (cat) {
  const row = document.querySelector(`#pdScorecardEl tr[data-cat="${cat}"]`);
  if (row) {
