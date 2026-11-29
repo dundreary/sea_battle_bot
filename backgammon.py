@@ -1,5 +1,6 @@
 import copy
 import random
+from functools import lru_cache
 from typing import Dict, List, Optional, Any, Tuple
 
 from base_game import BaseGame
@@ -27,6 +28,21 @@ def direction(player: int, variant: str) -> int:
 
 def opponent(player: int) -> int:
     return BLACK if player == WHITE else WHITE
+
+
+@lru_cache(maxsize=2)
+def _long2_block_windows(player: int):
+    """Six-point masks relative to the opposing player's direction."""
+    opp = opponent(player)
+    opp_head = 23 if opp == WHITE else 11
+    windows = []
+    for start in range(19):
+        window_mask = sum(1 << ((opp_head - step) % POINTS)
+                          for step in range(start, start + 6))
+        ahead_mask = sum(1 << ((opp_head - step) % POINTS)
+                         for step in range(start + 6, POINTS))
+        windows.append((window_mask, ahead_mask))
+    return tuple(windows)
 
 
 def is_home(point: int, player: int, variant: str) -> bool:
@@ -115,9 +131,18 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
         if 0 <= enter_to < POINTS:
             if available(enter_to):
                 moves.append((-1, enter_to))
-        return moves
+        # long2 entry moves must pass the same long-block legality check as
+        # ordinary moves below; returning here allowed the bar checker to
+        # complete an unbreakable six-point block.
+        if variant != 'long2':
+            return moves
 
     for i in range(POINTS):
+        # A checker on the bar must enter before any checker already on the
+        # board can move. Keep long2's blockade filtering below, but do not
+        # generate ordinary moves while entry is pending.
+        if bar[bar_idx] > 0:
+            break
         if not _own_at(board, head_black, i, player, variant):
             continue
         to_idx = i + dir * die
@@ -139,21 +164,34 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
 
     if variant == 'long2':
         opp = opponent(player)
-        opp_head = 23 if opp == WHITE else 11
         opp_off = off[0 if opp == WHITE else 1]
+        # A point is a made point only with at least two checkers. Single
+        # checkers remain vulnerable and cannot complete a six-point block.
+        own_mask = sum(1 << p for p, count in enumerate(board) if count * player >= 2)
+        opp_mask = sum(1 << p for p, count in enumerate(board) if count * opp > 0)
+        block_windows = _long2_block_windows(player)
         def permitted(move):
             src, dst = move
             if dst < 0:
                 return True
-            b = board[:]
-            b[src] -= player
-            b[dst] += player
-            for start in range(19):
-                points = [(opp_head - step) % POINTS for step in range(start, start + 6)]
-                if all(b[p] * player > 0 for p in points):
-                    ahead = opp_off > 0 or any(b[(opp_head-step) % POINTS] * opp > 0 for step in range(start+6, POINTS))
-                    if not ahead:
-                        return False
+            own_after = own_mask
+            opp_after = opp_mask
+            if src >= 0 and board[src] * player == 2:
+                own_after &= ~(1 << src)
+            if board[dst] * player == 1:
+                # Moving onto a friendly singleton creates a made point.
+                own_after |= 1 << dst
+            elif board[dst] * opp > 0:
+                # long2's compact signed board removes a lone opponent when
+                # the moving checker is added to that point (sum becomes 0).
+                opp_after &= ~(1 << dst)
+            elif board[dst] * player >= 2:
+                own_after |= 1 << dst
+            for window_mask, ahead_mask in block_windows:
+                was_blocked = own_mask & window_mask == window_mask
+                if (not was_blocked and own_after & window_mask == window_mask and
+                        not (opp_off > 0 or opp_after & ahead_mask)):
+                    return False
             return True
         moves = [move for move in moves if permitted(move)]
     return moves
@@ -547,27 +585,67 @@ class BackgammonGame(BaseGame):
             self.used_dice = len(self.dice)
 
     def _turn_paths(self):
+        key = (
+            tuple(self.board), self.head_black, tuple(self.bar), tuple(self.off),
+            tuple(self.dice), self.used_dice, self.turn, self.variant,
+            self.head_moves, self.head_first_roll, tuple(self.opened_players),
+        )
+        if getattr(self, '_turn_paths_cache_key', None) == key:
+            return self._turn_paths_cache_value
+        paths = self._compute_turn_paths()
+        self._turn_paths_cache_key = key
+        self._turn_paths_cache_value = paths
+        return paths
+
+    def _compute_turn_paths(self):
         """Legal sequences using the greatest possible number of dice."""
         remaining = self.dice[self.used_dice:]
         head = 11 if self.variant == 'long2' and self.turn == BLACK else HEAD
-        def search(board, hb, bar, off, dice, head_moves):
-            paths = []
+        initial = (tuple(self.board), self.head_black, tuple(self.bar), tuple(self.off),
+                   tuple(remaining), self.head_moves)
+
+        @lru_cache(maxsize=None)
+        def transitions(state):
+            board, hb, bar, off, dice, head_moves = state
+            next_states = []
             for die in set(dice):
                 moves = legal_moves_for_die(board, hb, bar, off, self.turn, die, self.variant)
                 if self.variant in ('long', 'long2') and head_moves >= self._head_limit():
                     moves = [m for m in moves if m[0] != head]
                 for move in moves:
-                    b, br, of = board[:], bar[:], off[:]
+                    b, br, of = list(board), list(bar), list(off)
                     next_hb = apply_move(b, hb, br, of, self.turn, *move, self.variant)
                     rest = list(dice); rest.remove(die)
-                    tails = search(b, next_hb, br, of, rest, head_moves + int(move[0] == head))
-                    paths.extend([[(die, move)] + tail for tail in tails] if tails else [[(die, move)]])
-            return paths
-        paths = search(self.board, self.head_black, self.bar, self.off, remaining, self.head_moves)
-        if not paths:
+                    next_state = (tuple(b), next_hb, tuple(br), tuple(of), tuple(rest),
+                                  head_moves + int(move[0] == head))
+                    next_states.append(((die, move), next_state))
+            return tuple(next_states)
+
+        @lru_cache(maxsize=None)
+        def max_remaining(state):
+            choices = transitions(state)
+            if not choices:
+                return 0
+            return max(1 + max_remaining(next_state) for _, next_state in choices)
+
+        longest = max_remaining(initial)
+        if longest == 0:
             return []
-        longest = max(map(len, paths))
-        paths = [p for p in paths if len(p) == longest]
+        paths = []
+
+        def collect_max_paths(state, prefix):
+            state_longest = max_remaining(state)
+            for action, next_state in transitions(state):
+                if 1 + max_remaining(next_state) != state_longest:
+                    continue
+                prefix.append(action)
+                if max_remaining(next_state) == 0:
+                    paths.append(tuple(prefix))
+                else:
+                    collect_max_paths(next_state, prefix)
+                prefix.pop()
+
+        collect_max_paths(initial, [])
         if longest == 1 and len(remaining) == 2 and remaining[0] != remaining[1]:
             largest = max(p[0][0] for p in paths)
             paths = [p for p in paths if p[0][0] == largest]
