@@ -969,8 +969,8 @@ function initTG(){
 // Telegram's SDK loads independently of the app bundle. If it finishes later,
 // initialize the WebApp bridge then; the normal startup call below handles the
 // case where the SDK was already available.
-window.__sbTelegramSdkReady=()=>initTG();
-window.__sbTelegramSdkFailed=()=>initTG();
+window.__sbTelegramSdkReady=()=>{initTG();if(!window.Telegram?.WebApp)settleTelegramSDK(false);};
+window.__sbTelegramSdkFailed=()=>{initTG();settleTelegramSDK(false);};
 // Browsers (and especially Telegram's WebView) suspend the AudioContext until
 // a user gesture occurs. Resume it once, on the first pointer interaction, so
 // SFX are not silently dropped after a navigation/refresh.
@@ -1109,6 +1109,28 @@ function minimizeTitle(){ return {ru:'Игра сохранится',uk:'Гру 
 
 let _sbAuthFired=false; let _sbRateLimitedAt=0;
 function reportAuthFailure(){if(!_sbAuthFired){_sbAuthFired=true;handleAuthFailed();}}
+let _telegramSdkWaiters=[];
+function settleTelegramSDK(available){
+ const waiters=_telegramSdkWaiters.splice(0);
+ for(const resolve of waiters)resolve(available);
+}
+function waitForTelegramSDK(timeoutMs=8000){
+ if(window.Telegram?.WebApp)return Promise.resolve(true);
+ if(document.documentElement.dataset.telegramSdkError==='1')return Promise.resolve(false);
+ return new Promise(resolve=>{
+  let settled=false;
+  const finish=available=>{
+   if(settled)return;
+   settled=true;
+   clearTimeout(timer);
+   const index=_telegramSdkWaiters.indexOf(finish);
+   if(index>=0)_telegramSdkWaiters.splice(index,1);
+   resolve(available);
+  };
+  const timer=setTimeout(()=>finish(!!window.Telegram?.WebApp),timeoutMs);
+  _telegramSdkWaiters.push(finish);
+ });
+}
 let _session=null, _sessionPromise=null, _sessionInitData=null;
 async function ensureSession(initData){
  if(_session && _session.exp*1000>Date.now()+60000 && initData===_sessionInitData) return _session;
@@ -1140,8 +1162,21 @@ async function api(method,data,_isRetry){
  try{
  data = data || {};
  data.lang = lang;
- try{ data.init_data = window.Telegram.WebApp.initData || ''; }catch(e){ data.init_data = ''; }
- if(data.init_data && method!=='/api/bot_info' && method!=='/api/resolve_code'){
+ const authFree = method==='/api/bot_info'||method==='/api/resolve_code';
+ const telegramLaunch = /tgWebAppData=/.test(location.hash+location.search);
+ try{ data.init_data = window.Telegram?.WebApp?.initData || ''; }catch(e){ data.init_data = ''; }
+ // The SDK is async. The initial active-games request can run before Telegram
+ // has exposed initData; wait for the script callback instead of sending an
+ // unauthenticated request that would surface a false "Session expired".
+ if(!authFree && telegramLaunch && !data.init_data && !window.Telegram?.WebApp){
+  await waitForTelegramSDK();
+  try{ data.init_data = window.Telegram?.WebApp?.initData || ''; }catch(e){ data.init_data = ''; }
+  if(!data.init_data){
+   setStatus({ru:'Не удалось загрузить Telegram. Откройте игру заново.',uk:'Не вдалося завантажити Telegram. Відкрийте гру заново.',en:'Could not load Telegram. Reopen the game.'}[lang], 'battle');
+   return {error:'telegram_unavailable'};
+  }
+ }
+ if(data.init_data && !authFree){
   const session=await ensureSession(data.init_data);
   if(!session || session.error)return {error:session?.error||'session_expired'};
   data.session_token=session.token;

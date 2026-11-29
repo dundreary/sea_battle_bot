@@ -1619,8 +1619,14 @@ check("let _activeResultOverlay=null" in _poll_source
 check("function(){ if(!_snd)return; try{ const a=actx();" in _poll_source,
       "disabled sound does not create or resume an AudioContext on pointer input")
 check('async src="https://telegram.org/js/telegram-web-app.js"' in open("static/index.html").read()
-      and "window.__sbTelegramSdkReady=()=>initTG()" in _poll_source,
+      and "window.__sbTelegramSdkReady=()=>{initTG();" in _poll_source
+      and "window.__sbTelegramSdkFailed=()=>{initTG();" in _poll_source,
       "Telegram SDK loads without blocking app scripts and initializes when ready")
+_api_auth_slice = _poll_source[_poll_source.index('async function api('):_poll_source.index('async function fetchBotInfo')]
+check("function waitForTelegramSDK" in _poll_source
+      and "await waitForTelegramSDK()" in _api_auth_slice
+      and _api_auth_slice.index("await waitForTelegramSDK()") < _api_auth_slice.index("data.init_data = window.Telegram?.WebApp?.initData || ''", _api_auth_slice.index("await waitForTelegramSDK()")),
+      "Telegram startup waits for async SDK before first authenticated API request")
 check("let _soloStartPending=false" in _poll_source
       and "if(_soloStartPending)return;" in _poll_source,
       "new solo start ignores duplicate taps while its request is pending")
