@@ -27,7 +27,7 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int = 36
     initData is only viable within a short auth_date window (<= 1h). A tab
     kept open longer is expected to re-fetch a fresh initData string.
     """
-    if not init_data or not bot_token:
+    if not isinstance(init_data, str) or not init_data or not bot_token:
         return None
     try:
         pairs = parse_qsl(init_data, strict_parsing=True, keep_blank_values=True)
@@ -35,7 +35,7 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int = 36
         return None
     parsed = dict(pairs)
     received_hash = parsed.pop("hash", None)
-    if not received_hash:
+    if not received_hash or not received_hash.isascii():
         return None
 
     check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
@@ -48,7 +48,8 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int = 36
     if not auth_date:
         return None
     try:
-        if int(auth_date) > time.time() + 60 or time.time() - int(auth_date) > max_age_seconds:
+        now = int(time.time())
+        if int(auth_date) > now or now - int(auth_date) > max_age_seconds:
             return None
     except ValueError:
         return None
@@ -78,7 +79,9 @@ def issue_session(uid, bot_token, deadline=None):
     signature = hmac.new(key, encoded.encode(), hashlib.sha256).hexdigest()
     return {'token': encoded + '.' + signature, 'exp': payload['exp'], 'deadline': deadline}
 
-def validate_session(token, bot_token):
+def validate_session(token, bot_token, allow_expired=False):
+    if not isinstance(token, str):
+        return None, 'auth_failed'
     try:
         encoded, signature = token.split('.')
         key = hmac.new(bot_token.encode(), b'sea-battle-session-v1', hashlib.sha256).digest()
@@ -91,7 +94,7 @@ def validate_session(token, bot_token):
         now = int(time.time())
         if payload['uid'] <= 0 or payload['iat'] > now + 60 or not payload['iat'] <= payload['exp'] <= payload['deadline']:
             return None, 'auth_failed'
-        if now >= payload['exp'] or now >= payload['deadline']:
+        if now >= payload['deadline'] or (now >= payload['exp'] and not allow_expired):
             return None, 'session_expired'
         return payload, None
     except (ValueError, TypeError, KeyError, UnicodeError, json.JSONDecodeError):

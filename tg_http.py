@@ -27,6 +27,8 @@ the request can be repeated" (Parameters object, core.telegram.org/bots/api).
 """
 import json
 import logging
+import math
+import http.client
 import time
 import urllib.error
 import urllib.request
@@ -51,11 +53,14 @@ def _retry_after(err):
     """
     try:
         data = json.loads(err.read())
-    except (ValueError, OSError, TypeError):
+    except (ValueError, OSError, TypeError, http.client.HTTPException):
         return TELEGRAM_BACKOFF
     try:
         wait = data["parameters"]["retry_after"]
-        return min(float(wait), TELEGRAM_RETRY_AFTER_CAP)
+        wait = float(wait)
+        if not math.isfinite(wait) or wait < 0:
+            return TELEGRAM_BACKOFF
+        return min(wait, TELEGRAM_RETRY_AFTER_CAP)
     except (KeyError, TypeError, ValueError):
         return TELEGRAM_BACKOFF
 

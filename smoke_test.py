@@ -72,9 +72,10 @@ res = unwrap(api._handle_new_multi({"strip": False}, uidA, None))
 code_m = res["code"]
 join = unwrap(api._handle_join({"code": code_m}, uidB, code_m))
 check(join.get("ok"), "join multi game")
+api.games[code_m].phase = 'playing'
 msg = unwrap(api._handle_message_opponent(
     {"code": code_m, "game": "sea_battle", "message": "hi there"}, uidA, code_m))
-check(msg.get("ok") or isinstance(msg, dict), "message_opponent")
+check(msg.get("ok") is True, "message_opponent")
 
 print("Sea Battle (multi opening dice roll decides first move):")
 uidA, uidB = 2101, 2102
@@ -233,6 +234,8 @@ if moves:
     f, t = moves[0][0]
     out = api._handle_bg_move({"code": code_bg, "from": f, "to": t}, uid, code_bg)
     check(unwrap(out).get("ok"), "backgammon move")
+    if unwrap(out).get("needs_bot_turn"):
+        out = api._handle_bg_bot_turn({"code": code_bg}, uid, code_bg)
     # In solo the bot must take its turn and hand control back to the human.
     st = (unwrap(out).get("state") or {})
     check(st.get("my_turn") is True, "control returns to human after move")
@@ -241,6 +244,8 @@ if moves:
     while (st.get("legal_moves")) and guard < 10:
         f, t = st["legal_moves"][0][0]
         out = api._handle_bg_move({"code": code_bg, "from": f, "to": t}, uid, code_bg)
+        if unwrap(out).get("needs_bot_turn"):
+            out = api._handle_bg_bot_turn({"code": code_bg}, uid, code_bg)
         st = (unwrap(out).get("state") or {})
         guard += 1
     check(st.get("my_turn") is True, "control still with human after full turn")
@@ -283,7 +288,7 @@ if moves:
     st2 = (unwrap(out).get("state") or {})
     if st2.get("my_turn") and st2.get("legal_moves"):
         f2, t2 = st2["legal_moves"][0][0]
-        if f2 == 23:
+        if f2 == 23 and g_bg_l._head_limit() == 1:
             out2 = api._handle_bg_move({"code": code_bg_l, "from": f2, "to": t2}, uid, code_bg_l)
             check(unwrap(out2).get("ok") is not True, "2nd head move on opening roll rejected")
 
@@ -590,14 +595,13 @@ code_solo = res_solo["code"]
 g_solo = api.checkers_games[code_solo]
 check(g_solo.phase == "roll", "ckNewSolo: game starts in roll phase (dice popup needed)")
 
-# Test 2: New multiplayer checkers game - creator sees playing phase, joiner triggers roll
+# Test 2: New multiplayer checkers game waits for the joiner.
 uid_multi = 8002
 res_multi = unwrap(api._handle_checkers_new_multi({"difficulty": 2}, uid_multi, None))
 check(res_multi.get("ok"), "ckNewMulti: game created")
 code_multi = res_multi["code"]
-# Creator's game starts in playing phase (waiting for opponent), no first_roll yet
 g_multi = api.checkers_games[code_multi]
-check(g_multi.phase == "playing", "ckNewMulti: creator's game starts in playing phase (waiting for opponent)")
+check(g_multi.phase == "waiting", "ckNewMulti: game waits for opponent")
 
 # Test 3: Join multiplayer checkers game - dice popup should show when opponent joins
 uid_joiner = 8003
@@ -1214,8 +1218,12 @@ if _has_sweeper:
     # still-stale finished game (no double sweep within the interval).
     _orig_last = getattr(api, "_last_game_sweep", 0.0)
     _orig_clock = getattr(api, "_game_sweep_clock", _time.time)
+    _orig_interval_last = getattr(api, "_last_game_sweep_interval", 0.0)
+    _orig_interval_clock = getattr(api, "_game_sweep_interval_clock", _time.monotonic)
     api._last_game_sweep = 0.0
+    api._last_game_sweep_interval = 0.0
     api._game_sweep_clock = lambda: now
+    api._game_sweep_interval_clock = lambda: 400.0
     try:
         g1 = _G("SWEEP1", 3101, 3102)
         g1.phase = "finished"
@@ -1234,6 +1242,8 @@ if _has_sweeper:
     finally:
         api._last_game_sweep = _orig_last
         api._game_sweep_clock = _orig_clock
+        api._last_game_sweep_interval = _orig_interval_last
+        api._game_sweep_interval_clock = _orig_interval_clock
         for _c in ("SWEEP1", "SWEEP2"):
             api.games.pop(_c, None)
         for _u in (3101, 3102, 3103, 3104):

@@ -25,15 +25,21 @@ class BaseGame:
         self.solo = solo
         self.difficulty = difficulty
         self.created_at = time.time()
+        self.finished_at = 0
         # Opening dice roll to decide who moves first (multiplayer only).
         # None = that player has not rolled yet.
         self.first_roll = {1: None, 2: None}
         # Ephemeral delivery state: intentionally excluded from persistence.
         self.last_activity = {}
         self.notification_events = set()
+        self.notification_outbox = []
 
     def player_num(self, uid):
-        return 1 if uid == self.player1_id else 2
+        if uid == self.player1_id:
+            return 1
+        if uid is not None and uid == self.player2_id:
+            return 2
+        return None
 
     def opponent_id(self, uid):
         return self.player2_id if uid == self.player1_id else self.player1_id
@@ -107,7 +113,11 @@ class BaseGame:
             'solo': self.solo,
             'difficulty': self.difficulty,
             'created_at': self.created_at,
+            'finished_at': self.finished_at,
             'first_roll': self.first_roll_dict(),
+            'notification_events': list(self.notification_events)[-500:],
+            'notification_outbox': [dict(item) for item in self.notification_outbox[:500]],
+            'last_activity': dict(self.last_activity),
         }
 
     def _from_dict_common(self, data):
@@ -117,7 +127,20 @@ class BaseGame:
         self.solo = data.get('solo', False)
         self.difficulty = data.get('difficulty', 2)
         self.created_at = data.get('created_at', 0)
+        self.finished_at = data.get('finished_at', 0)
         self.restore_first_roll(data)
         # Ephemeral delivery state is reset after a restart.
-        self.last_activity = {}
-        self.notification_events = set()
+        activity = data.get('last_activity', {})
+        self.last_activity = {
+            str(uid): stamp for uid, stamp in list(activity.items())[-2:]
+            if isinstance(activity, dict) and type(stamp) in (int, float)
+        } if isinstance(activity, dict) else {}
+        saved_events = data.get('notification_events', [])
+        self.notification_events = {
+            event for event in saved_events if isinstance(event, str)
+        } if isinstance(saved_events, list) else set()
+        self.notification_outbox = [
+            item for item in data.get('notification_outbox', [])
+            if isinstance(item, dict) and type(item.get('recipient')) is int
+            and isinstance(item.get('text'), str) and isinstance(item.get('event_key'), str)
+        ][:500]

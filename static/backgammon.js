@@ -112,6 +112,7 @@ async function bgRefreshState(){
  }
  if(!bgCode)return;
  const st=res.state;
+ if(st.messages && st.messages.length){ showIncomingMessages(st.messages); st.messages=[]; }
  const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_events]);
  if(sig===_lastBGSig) return;
  _lastBGSig = sig;
@@ -122,7 +123,7 @@ async function bgRefreshState(){
 }
 
 async function bgUndoMove(){
- const res=await api('/api/bg_undo_move',{code:bgCode});
+ const res=await api('/api/bg_undo_move',{uid:getUid(),code:bgCode});
  if(res===null){ showRetry(t('error'), ()=>bgUndoMove()); return; }
  if(!res||!res.ok){ setStatus(res && res.error ? res.error : t('error')); return; }
  _lastBGSig=null;
@@ -144,7 +145,6 @@ async function bgShowGame(st, keepSelection=false){
  // it the full phone width instead of being squeezed by .main's normal
  // side gutters (see .main.bg-mode in style.css).
  const _app=$('app'); if(_app) _app.classList.add('bg-mode');
- setThemeSelectorVisibility(false);
  $('header').classList.add('in-game');
  document.title=t('backgammon');
  $('gameInfo').textContent='';

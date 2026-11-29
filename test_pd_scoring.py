@@ -88,10 +88,7 @@ def test_score_tables():
     )
     print("[DICE_B] full_house = 25 ......... PASS")
 
-    return scores_a, scores_b
-
-
-def test_bot_choose_category(scores_a, scores_b):
+def test_bot_choose_category():
     """Test 2 & 4: verify _bot_choose_category picks for both dice sets."""
     print("\n" + "=" * 70)
     print("TEST 2 & 4: _bot_choose_category (all categories remaining)")
@@ -99,9 +96,12 @@ def test_bot_choose_category(scores_a, scores_b):
 
     scorecard = build_empty_scorecard()
     remaining = _remaining_categories(scorecard)
+    scores_a, scores_b = compute_scores(DICE_A), compute_scores(DICE_B)
 
     cat_a = _bot_choose_category(DICE_A, remaining, scorecard)
     cat_b = _bot_choose_category(DICE_B, remaining, scorecard)
+    assert cat_a in remaining and cat_b in remaining
+    assert scores_a[cat_a] > 0 and scores_b[cat_b] > 0
     print(f"[DICE_A] _bot_choose_category => {cat_a!r}")
     print(f"[DICE_B] _bot_choose_category => {cat_b!r}")
 
@@ -120,7 +120,7 @@ def test_bot_choose_category(scores_a, scores_b):
     print("PASS (no crash, values printed)")
 
 
-def test_expert_best_category_v2(scores_a, scores_b):
+def test_expert_best_category_v2():
     """Test 2 & 4: verify _expert_best_category_v2 for both dice sets."""
     print("\n" + "=" * 70)
     print("TEST 2 & 4: _expert_best_category_v2 (all categories remaining)")
@@ -131,6 +131,7 @@ def test_expert_best_category_v2(scores_a, scores_b):
 
     cat_a = _expert_best_category_v2(DICE_A, remaining, scorecard)
     cat_b = _expert_best_category_v2(DICE_B, remaining, scorecard)
+    assert cat_a in remaining and cat_b in remaining
     print(f"[DICE_A] _expert_best_category_v2 => {cat_a!r}")
     print(f"[DICE_B] _expert_best_category_v2 => {cat_b!r}")
 
@@ -147,6 +148,7 @@ def test_expert_best_category_v2(scores_a, scores_b):
     # _expert_best_category_v2 should NOT pick a 0-scoring rare cat
     # for DICE_A since many categories score positive.
     cat_a_score = score_for_category(DICE_A, cat_a)
+    assert cat_a_score > 0 and cat_b_score > 0
     print(f"  chosen category for DICE_A scores {cat_a_score}")
 
     print("PASS (no crash, values printed)")
@@ -159,6 +161,7 @@ def test_keep_candidates():
     print("=" * 70)
 
     masks = _keep_candidates(DICE_ROLL2)
+    assert masks and all(isinstance(m, int) and 0 <= m < 32 for m in masks)
     print(f"Number of keep candidates: {len(masks)}")
     for m in sorted(masks):
         kept_indices = [i for i in range(5) if (m >> i) & 1]
@@ -219,6 +222,7 @@ def test_full_house_specific():
         print("  All full_house edge cases PASS")
     else:
         print("  SOME full_house edge cases FAILED")
+    assert all_pass, "full_house edge cases failed"
 
 
 def main():
@@ -227,11 +231,11 @@ def main():
     print("=" * 70)
 
     # Tests 1 & 3: Score tables
-    scores_a, scores_b = test_score_tables()
+    test_score_tables()
 
     # Tests 2 & 4: Bot category choosers
-    test_bot_choose_category(scores_a, scores_b)
-    test_expert_best_category_v2(scores_a, scores_b)
+    test_bot_choose_category()
+    test_expert_best_category_v2()
 
     # Test 5: Keep candidates
     test_keep_candidates()

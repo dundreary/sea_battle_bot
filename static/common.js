@@ -735,11 +735,6 @@ function updateSettingsUI(){
  if(sndBtnCk)sndBtnCk.textContent=sndIcon;
  if(vibeBtnCk)vibeBtnCk.textContent=vibeIcon;
 }
-function setThemeSelectorVisibility(visible){
- const el=$('themeSelector'); if(!el)return;
- el.style.display=visible?'flex':'none';
-}
-
 function setTheme(themeName){
  const validThemes = ['ocean', 'forest', 'classic'];
  if(!validThemes.includes(themeName)) return;
@@ -770,7 +765,8 @@ function showSettings(){
  const oldSettings=$('settingsOverlay');
  const oldFocus=oldSettings ? Array.from(oldSettings.querySelectorAll('button,input')).indexOf(document.activeElement) : -1;
  const returnFocus=oldSettings?oldSettings._returnFocus:document.activeElement;
- document.querySelectorAll('.overlay').forEach(o=>o.remove()); // clear stray modal if a nav happens while one is open
+ const previousScreen=oldSettings?oldSettings._previousScreen:currentScreen;
+ const previousGameType=oldSettings?oldSettings._previousGameType:currentGameType;
  setStripLockVisible(false);
  currentGameType=null; setHelpVisible(false);
  currentScreen='settings';
@@ -780,6 +776,8 @@ function showSettings(){
  const o=document.createElement('div');o.className='overlay';o.id='settingsOverlay';
  o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label',t('settings'));
  o._returnFocus=returnFocus;
+ o._previousScreen=previousScreen;
+ o._previousGameType=previousGameType;
  const curTheme = document.documentElement.className.indexOf('classic')>=0 ? 'classic' : document.documentElement.className.indexOf('forest')>=0 ? 'forest': 'ocean';
  const chk = on => on ? 'OK': '';
  const AR = `role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"`;
@@ -820,7 +818,7 @@ function showSettings(){
  </div>`;
  document.body.appendChild(o);
  const controls=Array.from(o.querySelectorAll('button,input'));
- const close=()=>{o.remove();if(returnFocus && returnFocus.isConnected) returnFocus.focus();};
+ const close=()=>{o.remove();currentScreen=previousScreen;currentGameType=previousGameType;if(returnFocus && returnFocus.isConnected) returnFocus.focus();};
  o.querySelector('.settings-close').onclick=close;
  o.addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();close();return;}
@@ -835,18 +833,17 @@ function showSettings(){
 function detectLang(){
  try{var saved=localStorage.getItem('sb_lang');if(['ru','uk','en'].includes(saved))return saved}catch(e){}
  try{
- const tg = window.Telegram.WebApp.initDataUnsafe?.user?.language_code || 'ru';
- if(tg.startsWith('uk'))return 'uk';
+ const tg = (window.Telegram.WebApp.initDataUnsafe?.user?.language_code || '').slice(0,2).toLowerCase();
+ if(['ru','uk','en'].includes(tg))return tg;
  }catch(e){}
  const nav = (navigator.language || '').slice(0,2);
  if(nav==='uk')return'uk';
  if(nav==='en')return'en';
- try{var s=localStorage.getItem('sb_lang');if(s)return s}catch(e){}
  return 'ru';
 }
 
 function t(key, ...args){
- let s = LANG[lang][key] || LANG.ru[key] || key;
+ let s = (LANG[lang] || LANG.ru)[key] || LANG.ru[key] || key;
  if(args.length){
  s = s.replace(/\{\{(\d+)\}\}/g, (m,i)=> (args[+i]!==undefined?args[+i]:m))
  .replace(/\{(\d+)\}/g, (m,i)=> (args[+i]!==undefined?args[+i]:m));
@@ -855,6 +852,7 @@ function t(key, ...args){
 }
 
 function setLang(l){
+ if(!['ru','uk','en'].includes(l)) l='ru';
  lang = l;
  try{if(!initializingPreferences)savePreference('sb_lang', l)}catch(e){}
  document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === l));
@@ -865,7 +863,8 @@ function setLang(l){
 function applyLang(){
  $('lblOwn').textContent = t('ownBoard');
  $('lblOpp').textContent = t('oppBoard');
- if(!state && !gameCode) showMenu();
+ if((currentScreen==='stats' || (currentScreen==='settings' && $('settingsOverlay')?._previousScreen==='stats')) && _lastStats){document.title=t('statsTitle');setStatus(t('statsTitle'));renderStats(_lastStats);}
+ else if(currentScreen==='menu' && !state && !gameCode) showMenu();
  else document.title=t('title')
 }
 
@@ -1013,7 +1012,7 @@ async function ensureSession(initData){
  if(_session && _session.exp*1000>Date.now()+60000) return _session;
  if(_sessionPromise) return _sessionPromise;
  _sessionPromise=(async()=>{
-  const payload=_session?{session_token:_session.token}:{init_data:initData};
+  const payload=_session?{session_token:_session.token,init_data:initData}:{init_data:initData};
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),8000);
   let r;
@@ -1160,8 +1159,10 @@ async function refreshState(){
  return;
  }
  if(!res.ok){
- if(res.error!=='not_found') return;
+ if(res.error!=='not_found' && res.error!=='no game') return;
  localStorage.removeItem('sb_game');
+ stopGamePoll('sea_battle');
+ gameCode=null;
  setStatus(t('gameOver'));
  $('actions').className='btn-row';
  $('actions').innerHTML=`<button class="btn primary" onclick="startSolo()">${t('startBtn')}</button>`;
@@ -1169,7 +1170,9 @@ async function refreshState(){
  }
  notePollResult('sea_battle', true);
  if(!gameCode)return;
+ if(!res.state)return;
  state=res.state;
+ if(state.messages && state.messages.length){ showIncomingMessages(state.messages); state.messages=[]; }
  // Dedup idle polls: only re-render when something actually changed.
  const sig = JSON.stringify([state.own,state.opp,state.turn,state.phase,state.my_roll,state.opp_roll,state.all_sunk,state.my_all_sunk,state.ready,state.solo]);
  if(sig===_lastSBSig) return; // idle poll: nothing changed, skip full re-render
@@ -1429,7 +1432,7 @@ async function doFirstRoll(endpoint, codeVal, refreshFn, afterRoll){
  try{ sfxRoll(); }catch(e){}
  const res = await api(endpoint, {uid:getUid(), code:codeVal});
  spinEls.forEach(d => d.classList.remove('roll-die-spinning'));
- if(res===null){ showRetry(t('error'), ()=>rollFirst()); return; }
+ if(res===null){ showRetry(t('error'), ()=>doFirstRoll(endpoint, codeVal, refreshFn, afterRoll)); return; }
  await refreshFn();
  if(res && res.roll_resolved){ _rollAckShown[codeVal] = true; }
  if(res && res.needs_bot_turn && typeof afterRoll === 'function'){ afterRoll(res); }
@@ -1443,7 +1446,7 @@ async function doRerollFirst(endpoint, codeVal, refreshFn, afterRoll){
  try{ sfxClick(); }catch(e){}
  const res = await api(endpoint, {uid:getUid(), code:codeVal});
  spinEls.forEach(d => d.classList.remove('roll-die-spinning'));
- if(res===null){ showRetry(t('error'), ()=>rerollFirst()); return; }
+ if(res===null){ showRetry(t('error'), ()=>doRerollFirst(endpoint, codeVal, refreshFn, afterRoll)); return; }
  await refreshFn();
  if(res && res.roll_resolved){ _rollAckShown[codeVal] = true; }
  if(res && res.needs_bot_turn && typeof afterRoll === 'function'){ afterRoll(res); }
@@ -1536,6 +1539,7 @@ function updateUI(){
  }
  return;
  }
+ if(_stripPhotoWaitTimer){clearTimeout(_stripPhotoWaitTimer);_stripPhotoWaitTimer=null;}
  stopGamePoll('sea_battle');
  const won = s.all_sunk;
  const resultTitle = won ? t('win') : t('lose');
@@ -1604,7 +1608,6 @@ function updateUI(){
  ${!s.solo ? `<button class="btn outline" onclick="leaveGame()" title="${minimizeTitle()}">${t('minimize')}</button>` : ''}
  `;
  }
- setThemeSelectorVisibility(false);
  delete _rollAckShown[gameCode];
  delete _sbAutoAck[gameCode];
  return;
@@ -1646,7 +1649,6 @@ function updateUI(){
  showFirstRollPopup(s, 'rollFirst', 'rerollFirst', { solo: s.solo, code: gameCode, proceedFn: () => ackRoll() });
  $('actions').className='btn-col';
  $('actions').innerHTML = `<button class="btn outline" onclick="leaveGame(true)">${s.solo ? t('quit') : t('surrender')}</button>`;
- setThemeSelectorVisibility(false);
  return;
  }
  }
@@ -1838,15 +1840,14 @@ async function shareGameLink(code){
  if(!botUsername){
  setStatus({ru:'Подготавливаем ссылку…',uk:'Готуємо посилання…',en:'Preparing link…'}[lang], '');
  await fetchBotInfo(2);
- showRetry(botUsername ? {ru:'Ссылка готова',uk:'Посилання готове',en:'Link ready'}[lang] : {ru:'Не удалось получить данные бота',uk:'Не вдалося отримати дані бота',en:'Could not get bot details'}[lang],()=>shareGameLink(code));
- return;
+ if(!botUsername){showRetry({ru:'Не удалось получить данные бота',uk:'Не вдалося отримати дані бота',en:'Could not get bot details'}[lang],()=>shareGameLink(code));return;}
  }
  const link=`https://t.me/${botUsername}?startapp=${encodeURIComponent(code)}`;
  const shareUrl=`https://t.me/share/url?url=${encodeURIComponent(link)}`;
  if(window.Telegram?.WebApp?.openTelegramLink){
  window.Telegram?.WebApp?.openTelegramLink?.(shareUrl);
  }else if(navigator.share){
- try{await navigator.share({url:link});}catch(e){}
+ try{await navigator.share({url:link});}catch(e){promptDialog({ru:'Ссылка на игру',uk:'Посилання на гру',en:'Game link'}[lang], link, ()=>{});}
  }else if(navigator.clipboard){
  try{await navigator.clipboard.writeText(link); setStatus({ru:'Ссылка скопирована',uk:'Посилання скопійовано',en:'Link copied'}[lang], '');}
  catch(e){setStatus(t('error'), '');}
@@ -2033,6 +2034,8 @@ function showMainMenu(){
  // Invalidate in-flight Durak requests when leaving the game screen.
  try{ if(typeof dkSeq!=='undefined') dkSeq++; if(typeof dkPendingResult!=='undefined') dkPendingResult=null; }catch(e){}
  hideAllGameAreas();
+ if(_stripPhotoWaitTimer){clearTimeout(_stripPhotoWaitTimer);_stripPhotoWaitTimer=null;}
+ gameMessageQueue=[];
  document.querySelectorAll('.overlay').forEach(o=>o.remove()); // clear stray modal if a nav happens while one is open
  closeFirstRollPopup();
  currentGameType=null; setHelpVisible(false);
@@ -2054,7 +2057,6 @@ function showMainMenu(){
  // Note: saved game codes (sb_game/pd_game/ck_game) are intentionally
  // NOT cleared here anymore — quitting a game only minimizes it, so it must
  // stay resumable from the active-games bar below.
- setThemeSelectorVisibility(false);
  $('pdArea').style.display='none';
  $('ckArea').style.display='none';
  document.title = t('seaBattle');
@@ -2145,6 +2147,7 @@ const STATS_GAME_LABEL = {sea_battle:'seaBattle', poker_dice:'pdTitle', checkers
 const STATS_GAME_ICON = {sea_battle:'', poker_dice:'', checkers:'', backgammon:'', durak:'🃏'};
 const STATS_RESULT_LABEL = {win:'statsResWin', loss:'statsResLoss', draw:'statsResDraw'};
 
+let _lastStats=null;
 async function showStats(){
  document.querySelectorAll('.overlay').forEach(o=>o.remove()); // clear stray modal if a nav happens while one is open
  currentGameType=null; setHelpVisible(false);
@@ -2174,6 +2177,7 @@ async function showStats(){
 }
 
 function renderStats(st){
+ _lastStats=st;
  const formatNumber = new Intl.NumberFormat(lang);
  const winrateStr = st.winrate==null ? '—': formatNumber.format(st.winrate)+'%';
  let html = `
@@ -2299,6 +2303,7 @@ let currentScreen = 'menu';
 window.__sbBack = function(){
  const helpClose=document.querySelector('#helpOverlay #helpClose');
  if(helpClose){helpClose.click();return;}
+ if(currentScreen==='settings'){document.querySelector('#settingsOverlay .settings-close')?.click();return;}
  if(currentScreen==='menu'){
  try{ if(typeof window.Telegram!=='undefined'&& window.Telegram.WebApp && window.Telegram.WebApp.BackButton) window.Telegram.WebApp.BackButton.hide(); }catch(e){}
  return;
@@ -2373,6 +2378,7 @@ async function handleShot(r,c){
  // race with polling and makes the win/loss result appear without delay.
  if(res.state){
  state=res.state;
+ if(bs&&bs.length){const last=bs[bs.length-1];state._lastOppShot={r:last.r,c:last.c};}
  updateUI();
  if(state.all_sunk||state.my_all_sunk){
  if(!document.querySelector('.overlay')){
@@ -2595,10 +2601,11 @@ function resumeSB(code){
  currentScreen='sea_battle';
  try{window.Telegram?.WebApp?.BackButton?.show();}catch(e){}
  gameCode=code;
+ _lastSBSig=null;
  localStorage.setItem('sb_game',code);
  $('actions').innerHTML='';
  refreshState();
- setTimeout(()=>startGamePoll('sea_battle', gameCode, refreshState),500);
+ setTimeout(()=>{if(gameCode===code) startGamePoll('sea_battle', code, refreshState);},500);
 }
 
 function resumeCk(code){
@@ -2635,11 +2642,6 @@ function handleStartParam(){
  }
  code=(code||'').trim().toUpperCase();
  if(!/^[A-Z0-9]{4,8}$/.test(code)) return;
- try{
- const key='sb_start_param_handled';
- if(sessionStorage.getItem(key)===code) return;
- sessionStorage.setItem(key,code);
- }catch(e){}
  // Give initTG()/session bootstrap a short head start before auto-joining.
  setTimeout(()=>joinByCode(code), 500);
 }

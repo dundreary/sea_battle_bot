@@ -3,8 +3,6 @@ let pdCode = null, pdState = null, pdKept = new Set(), pdSeenScore='', pdOpening
 let pdOpeningTimer = null;
 let _pdBotOpening = false;
 let _lastPDSig = null, _pdRefreshing = false;
-let _pdBotRetries = 0;
-const MAX_PD_BOT_RETRIES = 3;
 
 const PD_DOTS = [
  [[1,1]],
@@ -151,6 +149,7 @@ async function pdRefreshState(){
  }
  if(!pdCode)return;
  const st=res.state;
+ if(st.messages && st.messages.length){ showIncomingMessages(st.messages); st.messages=[]; }
  const sig = JSON.stringify([st.phase, st.dice, st.my_turn, st.rolls_left, st.scored, st.scorecard_all, st.opponent_scorecard_all, st.categories_left, st.turn, st.solo, st.opponent_joined]);
  if(sig===_lastPDSig) return;
  _lastPDSig = sig;
@@ -168,7 +167,6 @@ async function pdShowGame(st){
  showIncomingMessages(st.messages);
  hideAllGameAreas();
  $('pdArea').style.display='';
- setThemeSelectorVisibility(false);
  updateSettingsUI();
  $('header').classList.add('in-game');
  document.title=t('pdTitle');
@@ -539,7 +537,7 @@ function pdRenderDice(st){
  pdAnimating = false;
  if(pdCode !== myCode) return;
  pdShowGame(st);
- startGamePoll('poker_dice', pdCode, pdRefreshState);
+ if(st.phase !== 'finished') startGamePoll('poker_dice', pdCode, pdRefreshState);
  }
  }
 
@@ -686,220 +684,28 @@ async function pdDoScore(category){
  }
 }
 
-function _fetchWithTimeout(url, opts, ms){
- return Promise.race([
-  api(url, opts),
-  new Promise((_, rej)=> setTimeout(()=> rej(new Error('bot_turn_timeout')), ms))
- ]);
-}
-
+let _pdBotRunning = false;
 async function pdRunBotTurn(){
-  if(!pdCode) return;
-  if(pdAnimating) return;  // guard against concurrent execution
-  const myCode = pdCode;
-  try {
-    pdAnimating = true;
+ if(!pdCode || pdAnimating || _pdBotRunning) return;
+ const myCode = pdCode;
+ _pdBotRunning = true;
  stopGamePoll('poker_dice');
-
- const cont = $('pdDice');
- if(!cont) return;
-  cont.style.minHeight = cont.offsetHeight + 'px';
-  cont.innerHTML = '';
-
-  const label = document.createElement('div');
-  label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--color-hit);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
-  cont.appendChild(label);
-
-  const diceEls = [];
- for(let i = 0; i < 5; i++){
- const die = document.createElement('div');
- die.className = 'pd-dot-die';
- die.style.cursor = 'default';
- die.dataset.idx = i;
- die.innerHTML = pdDieInner();
- cont.appendChild(die);
- diceEls.push(die);
- }
- cont.style.minHeight = cont.offsetHeight + 'px';
-
- const setDie = (el, val, snap=false) => {
- const f = el.querySelector('.pd-faces');
- if(f){ 
- if(snap) f.style.transition = 'none';
- f.style.opacity = val ? '1':'0'; 
- f.style.transform = 'translateY(-'+ ((val?val-1:0)*100/6) + '%)'; 
- if(snap) { void f.offsetWidth; f.style.transition = ''; }
- }
- };
-
- const genDice = () => [
- Math.floor(Math.random()*6)+1, Math.floor(Math.random()*6)+1,
- Math.floor(Math.random()*6)+1, Math.floor(Math.random()*6)+1,
- Math.floor(Math.random()*6)+1
- ];
-
- const rollHistory = [];
- let currentDice = genDice();
-
- // === ROLL 1: animate all 5 dice ===
-   label.textContent = `${t('pdThrow')} 1`;
-  sfxRoll();
- for(const el of diceEls) el.classList.add('rolling');
-
- // Start server thinking IN PARALLEL with roll animation
- // 10s is generous for the Expert-difficulty Monte-Carlo keep search on a
- // normal server response; a much longer timeout here just means a slow
- // or stalled server leaves the player staring at spinning dice for far
- // longer than necessary before the retry/error path below ever kicks in.
- let keepPromise = _fetchWithTimeout('/api/pd_bot_keep',
-    {uid:getUid(), code:pdCode, dice: currentDice, rolls_left: 2}, 10000);
-
- await _aiDelay(1600);
- for(const el of diceEls) el.classList.remove('rolling');
- for(let i = 0; i < 5; i++) setDie(diceEls[i], currentDice[i], true);
- rollHistory.push({dice: [...currentDice], kept: [], rerolled: [0,1,2,3,4]});
-
- // Wait for keep decision (may already be done if server was fast)
- let keepRes = await keepPromise;
- if(!keepRes || !keepRes.ok || pdCode !== myCode) return;
-
- if(!keepRes.all_kept) {
-   // Show which dice the bot keeps
-   await _aiDelay(400);
-   for(let i = 0; i < 5; i++){
-     if(keepRes.kept.includes(i)) diceEls[i].classList.add('kept');
-     else diceEls[i].classList.remove('kept');
-   }
-     label.textContent = `${t('pdThrow')} 2 · ${t('pdKept')} ${keepRes.kept.length}, ${t('pdDiscarded')} ${keepRes.rerolled.length}`;
-    await _aiDelay(600);
-
-   // === ROLL 2: reroll unkept dice ===
-   for(const idx of keepRes.rerolled) currentDice[idx] = Math.floor(Math.random()*6)+1;
-   sfxRoll();
-   for(const idx of keepRes.rerolled) diceEls[idx].classList.add('rolling');
-
-   // Start server thinking for roll 2 IN PARALLEL
-   keepPromise = _fetchWithTimeout('/api/pd_bot_keep',
-     {uid:getUid(), code:pdCode, dice: currentDice, rolls_left: 1}, 20000);
-
-   await _aiDelay(1600);
-   for(const idx of keepRes.rerolled) diceEls[idx].classList.remove('rolling');
-   for(let i = 0; i < 5; i++) {
-     diceEls[i].classList.remove('kept');
-     setDie(diceEls[i], currentDice[i], true);
-   }
-   rollHistory.push({dice: [...currentDice], kept: keepRes.kept, rerolled: keepRes.rerolled});
-
-   // Wait for keep decision 2
-   const keepRes2 = await keepPromise;
-   if(!keepRes2 || !keepRes2.ok || pdCode !== myCode) return;
-
-   if(!keepRes2.all_kept) {
-     // Show which dice the bot keeps
-     await _aiDelay(400);
-     for(let i = 0; i < 5; i++){
-       if(keepRes2.kept.includes(i)) diceEls[i].classList.add('kept');
-       else diceEls[i].classList.remove('kept');
-     }
-       label.textContent = `${t('pdThrow')} 3 · ${t('pdKept')} ${keepRes2.kept.length}, ${t('pdDiscarded')} ${keepRes2.rerolled.length}`;
-      await _aiDelay(600);
-
-     // === ROLL 3: final reroll ===
-     for(const idx of keepRes2.rerolled) currentDice[idx] = Math.floor(Math.random()*6)+1;
-     sfxRoll();
-     for(const idx of keepRes2.rerolled) diceEls[idx].classList.add('rolling');
-     await _aiDelay(1600);
-     for(const idx of keepRes2.rerolled) diceEls[idx].classList.remove('rolling');
-      for(let i = 0; i < 5; i++){
-        diceEls[i].classList.remove('kept');
-        setDie(diceEls[i], currentDice[i], true);
-      }
-      rollHistory.push({dice: [...currentDice], kept: keepRes2.kept, rerolled: keepRes2.rerolled});
-   } else {
-     // Bot keeps all after roll 2
-     await _aiDelay(600);
-     for(let i = 0; i < 5; i++) diceEls[i].classList.add('kept');
-     await _aiDelay(600);
-   }
- } else {
-   // Bot keeps all after roll 1
-   await _aiDelay(600);
-   for(let i = 0; i < 5; i++) diceEls[i].classList.add('kept');
-   await _aiDelay(600);
- }
-
- // === SCORE: server picks category and commits (fast) ===
- await _aiDelay(400);
-   const scoreRes = await _fetchWithTimeout('/api/pd_bot_score',
-     {uid:getUid(), code:pdCode, roll_history: rollHistory}, 5000);
-   if(!scoreRes || !scoreRes.ok || pdCode !== myCode) return;
-
-  const st = scoreRes.state;
- const cat = st.opponent_scored_category;
- const pts = st.opponent_scored_points;
-
- const catNameStr = cat ? catName(cat) : '';
- label.textContent = cat
-     ? `${t('pdOppHand')}: ${catNameStr} — ${pts || 0} ${t('pdPts')}`
-    : t('pdOppHand');
-
- // Blink the scorecard row
- if (cat) {
-   pdRenderScorecard(st);
-   const row = document.querySelector(`#pdScorecardEl tr[data-cat="${cat}"]`);
-   if (row) {
-     row.style.transition = '';
-     row.style.backgroundColor = 'var(--accent-primary)';
-     await _aiDelay(150);
-     row.style.backgroundColor = '';
-     await _aiDelay(150);
-     row.style.backgroundColor = 'var(--accent-primary)';
-     await _aiDelay(150);
-     const oppCell = row.querySelectorAll('.cat-score')[1];
-     if (oppCell) {
-       oppCell.textContent = pts !== undefined ? pts : '';
-       oppCell.style.color = 'var(--on-accent)';
-       oppCell.style.fontWeight = 'bold';
-     }
-     await _aiDelay(1000);
-     row.style.backgroundColor = '';
-     if (oppCell) {
-       oppCell.style.color = '';
-       oppCell.style.fontWeight = '';
-     }
-   }
- }
-
- // Mark this turn as seen so pdMaybeAnimateOpponent won't replay it
- const hist = st.opponent_roll_history || [];
- const key = hist.map(h => (h.dice||[]).join(',')).join('|') + ':'+ (st.opponent_scored_category || '');
- pdSeenScore = key;
-
- cont.style.minHeight = '';
-  // Update state and UI but DON'T re-render dice (already correct from animation)
-  pdState = st;
-  closeFirstRollPopup();
-  showIncomingMessages(st.messages);
-  pdRenderScorecard(st);
-  pdRenderActions(st);
-  pdRenderInfo(st);
-   _pdBotRetries = 0;
-   // Record state signature so the next poll skips pdShowGame (keeps dice intact)
-   _lastPDSig = JSON.stringify([st.phase, st.dice, st.my_turn, st.rolls_left, st.scored, st.scorecard_all, st.opponent_scorecard_all, st.categories_left, st.turn, st.solo, st.opponent_joined]);
-   } catch (e) {
+ try {
+  const res = await api('/api/pd_bot_turn', {uid:getUid(), code:myCode});
+  if(pdCode !== myCode) return;
+  if(!res || !res.ok || !res.state){
+   showRetry(t('error'), () => pdRunBotTurn());
+   return;
+  }
+  const animated = await pdMaybeAnimateOpponent(res.state);
+  if(pdCode === myCode && !animated) await pdShowGame(res.state);
+ } catch(e) {
   console.error('[pd] bot turn failed:', e?.constructor?.name || 'Error');
-  _pdBotRetries++;
-  } finally {
-  pdAnimating = false;
-  if(pdCode === myCode) {
-    if(_pdBotRetries >= MAX_PD_BOT_RETRIES) {
-      setStatus({ru:'Ошибка хода бота',uk:'Помилка ходу бота',en:'Bot turn error'}[lang], '');
-      _pdBotRetries = 0;
-     } else {
-      startGamePoll('poker_dice', pdCode, pdRefreshState);
-    }
-  }
-  }
+  if(pdCode === myCode) showRetry(t('error'), () => pdRunBotTurn());
+ } finally {
+  _pdBotRunning = false;
+  if(pdCode === myCode && (!pdState || pdState.phase !== 'finished')) startGamePoll('poker_dice', myCode, pdRefreshState);
+ }
 }
 
 // Called by doFirstRoll/doRerollFirst when the opening-roll response says the

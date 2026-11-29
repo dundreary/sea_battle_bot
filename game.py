@@ -110,6 +110,8 @@ class Board:
             self._fill_dead_zone(sr, sc)
 
     def receive_shot(self, r, c):
+        if type(r) is not int or type(c) is not int or not (0 <= r < SIZE and 0 <= c < SIZE):
+            return "invalid"
         if self.grid[r][c] == SHIP:
             self.grid[r][c] = HIT
             for ship in self.ships:
@@ -170,7 +172,7 @@ class Board:
 
     def to_dict(self):
         return {
-            'grid': self.grid,
+            'grid': [row[:] for row in self.grid],
             'ships': [s.to_dict() for s in self.ships],
             'mines': [list(m) for m in self.mines],
         }
@@ -192,6 +194,7 @@ class Game(BaseGame):
         self.bot_ai = BotAI(difficulty=difficulty) if solo else None
         self.turn = 1
         self.phase = "placing1"
+        self.finished_at = 0
         self.ready = {1: False, 2: False}
         # Rematch opt-in after a finished game. Both participants must agree
         # before the same game (same code) restarts for another round.
@@ -258,12 +261,16 @@ class Game(BaseGame):
         self.board2 = Board()
         self.turn = 1
         self.phase = "placing"
+        self.finished_at = 0
         self.ready = {1: False, 2: False}
         self.rematch = {1: False, 2: False}
+        self.notification_events.clear()
+        self.bot_pending_first = False
         self.reset_first_roll()
         if self.strip:
             self.strip_stakes = {1: "", 2: ""}
         if self.solo:
+            self.bot_ai = BotAI(difficulty=self.difficulty)
             if self.strip:
                 auto_place_strip_ships_adversarial(self.board2, self.difficulty)
             else:
@@ -293,6 +300,11 @@ class Game(BaseGame):
             'difficulty': self.difficulty,
             'strip_stakes': {str(k): v for k, v in self.strip_stakes.items()},
             'created_at': self.created_at,
+            'finished_at': self.finished_at,
+            'notification_events': list(getattr(self, 'notification_events', set()))[-500:],
+            'notification_outbox': [dict(item) for item in getattr(self, 'notification_outbox', [])[:500]],
+            'last_activity': dict(getattr(self, 'last_activity', {})),
+            'in_game_messages': list(getattr(self, 'in_game_messages', []))[-50:],
             'board1': self.board1.to_dict(),
             'board2': self.board2.to_dict(),
             'turn': self.turn,
@@ -308,6 +320,9 @@ class Game(BaseGame):
     def from_dict(data):
         game = Game.__new__(Game)
         game._from_dict_common(data)
+        game.finished_at = data.get('finished_at', 0)
+        messages = data.get('in_game_messages', [])
+        game.in_game_messages = list(messages)[-50:] if isinstance(messages, list) else []
         game.strip = data.get('strip', False)
         game.strip_stakes = {int(k): v for k, v in data.get('strip_stakes', {1: "", 2: ""}).items()}
         game.board1 = Board.from_dict(data['board1'])

@@ -20,3 +20,9 @@ SKIP_TELEGRAM_AUTH = os.getenv("SKIP_TELEGRAM_AUTH", "0") == "1"
 # Set to "1" ONLY as an explicit opt-in to enable the browser-share path;
 # unset/"0" in production. See api._authenticate().
 ALLOW_BROWSER_AUTH = os.getenv("ALLOW_BROWSER_AUTH", "0") == "1"
+
+# Optional reverse-proxy networks allowed to supply X-Forwarded-For. Keep
+# empty unless the deployment provider's proxy CIDRs are known and configured.
+TRUSTED_PROXY_CIDRS = tuple(
+    item.strip() for item in os.getenv("TRUSTED_PROXY_CIDRS", "10.0.0.0/8").split(",") if item.strip()
+)

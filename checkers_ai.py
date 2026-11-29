@@ -67,18 +67,18 @@ def _move_key(board, move):
 
 
 def alpha_beta(board, depth, alpha, beta, maximizing, ai_color, deadline):
-    if time.time() > deadline:
+    if time.monotonic() > deadline:
         # Hard stop: the search has blown the time budget. Raising lets the
         # iterative-deepening loop in get_ai_move fall back to the last fully
         # searched depth instead of blocking the (single-threaded) server.
         raise _Timeout()
     current_color = ai_color if maximizing else opponent(ai_color)
-    if depth == 0:
-        return evaluate_board(board, ai_color), None
     moves = get_legal_moves(board, current_color)
     # A side with no pieces or no legal moves has lost the game.
     if not has_pieces(board, current_color) or not moves:
         return (float("-inf") if maximizing else float("inf")), None
+    if depth == 0:
+        return evaluate_board(board, ai_color), None
 
     moves.sort(key=lambda m: _move_key(board, m), reverse=True)
     if maximizing:
@@ -120,12 +120,21 @@ def get_ai_move(board, color, difficulty=3, time_budget=1.5):
     if len(moves) == 1:
         return moves[0]
 
+    # Do not lose a one-move terminal win when the iterative search times out
+    # before completing depth 1. This scan is bounded by the legal moves and
+    # makes the timeout fallback tactically sound for immediate wins.
+    enemy = opponent(color)
+    for move in moves:
+        child = apply_move(board, move)
+        if not has_pieces(child, enemy) or not get_legal_moves(child, enemy):
+            return move
+
     if difficulty <= 1:
         return random.choice(moves)
 
     max_depth = min(difficulty, 14)
     best = moves[0]
-    deadline = time.time() + time_budget
+    deadline = time.monotonic() + time_budget
     # Iterative deepening: keep the result of the last fully searched depth.
     # The deadline raises _Timeout mid-search so a single AI move can never
     # block the server noticeably longer than time_budget.

@@ -1,6 +1,7 @@
 import math
 import os
 import random
+from collections import OrderedDict
 from functools import lru_cache
 from itertools import combinations_with_replacement
 from typing import Dict, List, Optional, Any, Set
@@ -31,6 +32,9 @@ BONUS_SCORE = 35
 
 
 def score_for_category(dice: List[int], category: str) -> int:
+    if not isinstance(dice, (list, tuple)) or any(
+            type(die) is not int or not 1 <= die <= 6 for die in dice):
+        return 0
     counts = {}
     for d in dice:
         counts[d] = counts.get(d, 0) + 1
@@ -59,7 +63,7 @@ def score_for_category(dice: List[int], category: str) -> int:
     if category == 'four_of_kind':
         return sum(dice) if sorted_counts and sorted_counts[0] >= 4 else 0
     if category == 'full_house':
-        return 25 if sorted_counts[0] == 3 and len(sorted_counts) > 1 and sorted_counts[1] >= 2 else 0
+        return 25 if len(sorted_counts) > 1 and sorted_counts[0] == 3 and sorted_counts[1] >= 2 else 0
     if category == 'small_straight':
         unique = sorted(set(dice))
         for i in range(len(unique) - 3):
@@ -77,6 +81,9 @@ def score_for_category(dice: List[int], category: str) -> int:
 
 
 def evaluate(dice: List[int]) -> Dict[str, Any]:
+    if not isinstance(dice, (list, tuple)) or any(
+            type(die) is not int or not 1 <= die <= 6 for die in dice):
+        dice = []
     counts = {}
     for d in dice:
         counts[d] = counts.get(d, 0) + 1
@@ -86,6 +93,9 @@ def evaluate(dice: List[int]) -> Dict[str, Any]:
     rank = 8
     score = sum(dice)
     name = f"Nothing ({score})"
+
+    if not sorted_counts:
+        return {'rank': rank, 'score': score, 'name': name}
 
     if sorted_counts[0] == 5:
         rank, score, name = 0, 50, 'Five of a Kind'
@@ -139,45 +149,27 @@ _KEEP_ALL = 0b11111
 
 
 def _keep_candidates(dice: List[int]) -> List[int]:
-    """Small set of realistic keep-masks (avoids the full 32-mask search).
-
-    Covers: keep everything, keep the modal group, keep all non-singles
-    (pursues two pairs / full house), and keep the longest consecutive run.
-    This is both far faster and almost always contains the optimal keep.
-    """
-    counts: Dict[int, int] = {}
-    for d in dice:
-        counts[d] = counts.get(d, 0) + 1
-    masks = {_KEEP_ALL}
-    maxc = max(counts.values())
-    if maxc >= 2:
-        mode = [d for d, c in counts.items() if c == maxc][0]
-        masks.add(sum(1 << i for i, d in enumerate(dice) if d == mode))
-        masks.add(sum(1 << i for i, d in enumerate(dice) if counts[d] >= 2))
-    uniq = sorted(set(dice))
-    best: List[int] = []
-    cur = [uniq[0]]
-    for x in uniq[1:]:
-        if x == cur[-1] + 1:
-            cur.append(x)
-        else:
-            cur = [x]
-        if len(cur) > len(best):
-            best = list(cur)
-    if len(best) >= 2:
-        masks.add(sum(1 << i for i, d in enumerate(dice) if d in best))
-    return list(masks)
+    """Return one mask for every distinct multiset of dice to keep."""
+    unique = {}
+    for mask in range(1 << len(dice)):
+        kept = tuple(sorted(dice[i] for i in range(len(dice)) if mask & (1 << i)))
+        unique.setdefault(kept, mask)
+    return list(unique.values())
 
 
 def _compute_expected_values(samples: int = 20000) -> Dict[str, float]:
-    ev: Dict[str, float] = {}
-    for c in CATEGORY_IDS:
-        total = 0
-        for _ in range(samples):
-            dice = [random.randint(1, 6) for _ in range(5)]
-            total += score_for_category(dice, c)
-        ev[c] = total / samples
-    return ev
+    # Exact expectation over the 252 unordered five-die multisets. Weight each
+    # multiset by its permutation count to retain the uniform 6**5 sample space.
+    totals = {category: 0 for category in CATEGORY_IDS}
+    denominator = 6 ** 5
+    for dice in combinations_with_replacement(range(1, 7), 5):
+        counts = [dice.count(face) for face in set(dice)]
+        weight = math.factorial(5)
+        for count in counts:
+            weight //= math.factorial(count)
+        for category in CATEGORY_IDS:
+            totals[category] += score_for_category(dice, category) * weight
+    return {category: total / denominator for category, total in totals.items()}
 
 
 # Lazily computed on first use (Hard difficulty only) and cached, instead of
@@ -240,6 +232,8 @@ def _bot_ev(dice: List[int], rolls_left: int, remaining: List[str], r_samples: i
 
 def _bot_best_keep(dice: List[int], rolls_left: int, remaining: List[str], r_samples: int = 16) -> int:
     """Pick the keep-mask that maximises expected marginal value."""
+    if rolls_left > 1:
+        r_samples = min(r_samples, 6)
     best_mask = _KEEP_ALL
     best_val = -1e18
     for mask in _keep_candidates(dice):
@@ -264,9 +258,12 @@ def _expert_leaf_bonus(dice: List[int], c: str, scorecard: Dict[str, Optional[in
     Monte-Carlo keep search actively builds the upper section instead of
     starving it. `_BONUS_W` is tunable via PD_BONUS_W.
     """
-    realized = score_for_category(dice, c)
+    return _expert_leaf_bonus_sum(tuple(sorted(dice)), c, _upper_sum(scorecard))
+
+
+def _expert_leaf_bonus_sum(dice: tuple, c: str, upper_sum: int) -> float:
+    realized = _SCORE_TABLE[dice][c]
     val = realized - _expected_value()[c]
-    upper_sum = _upper_sum(scorecard)
     if c in _UPPER and realized > 0 and upper_sum < BONUS_THRESHOLD:
         if upper_sum + realized >= BONUS_THRESHOLD:
             # This placement SECURES the +35 bonus -- worth the full lump sum.
@@ -286,14 +283,24 @@ def _expert_ev_mc(dice: List[int], rolls_left: int, remaining: List[str],
     Mirrors `_bot_ev` (Hard) but evaluates leaves with `_expert_leaf_bonus` so
     the search is steered toward the upper-section bonus. Used only by Expert.
     """
+    if not remaining:
+        return float('-inf')
+    return _expert_ev_mc_cached(tuple(sorted(dice)), rolls_left,
+                                frozenset(remaining), _upper_sum(scorecard), r_samples)
+
+
+@lru_cache(maxsize=50000)
+def _expert_ev_mc_cached(dice: tuple, rolls_left: int, remaining: frozenset,
+                         upper_sum: int, r_samples: int) -> float:
     if rolls_left <= 0:
-        return max(_expert_leaf_bonus(dice, c, scorecard) for c in remaining)
+        return max(_expert_leaf_bonus_sum(dice, c, upper_sum) for c in remaining)
     best = -1e18
     for mask in _keep_candidates(dice):
         s = 0.0
         for _ in range(r_samples):
             nd = [dice[i] if (mask >> i) & 1 else random.randint(1, 6) for i in range(5)]
-            s += _expert_ev_mc(nd, rolls_left - 1, remaining, scorecard, r_samples)
+            s += _expert_ev_mc_cached(tuple(sorted(nd)), rolls_left - 1,
+                                      remaining, upper_sum, r_samples)
         val = s / r_samples
         if val > best:
             best = val
@@ -310,6 +317,8 @@ def _expert_best_keep_mc(dice: List[int], rolls_left: int, remaining: List[str],
     rerolling everything) but drives it with a bonus-aware leaf so the bot
     builds the upper section and secures the +35 bonus.
     """
+    if rolls_left > 1:
+        r_samples = min(r_samples, 6)
     best_mask = _KEEP_ALL
     best_val = -1e18
     for mask in _keep_candidates(dice):
@@ -336,7 +345,7 @@ def _bot_choose_category(dice: List[int], remaining: List[str], scorecard: Dict[
         if c in upper and upper_sum < 63:
             gap = 63 - upper_sum
             contrib = score_for_category(dice, c)
-            val += 35.0 * min(contrib, gap) / 63.0 * 0.5
+            val += 35.0 if contrib >= gap else 35.0 * min(contrib, gap) / 63.0 * 0.5
         if val > best_val:
             best_val = val
             best_cat = c
@@ -347,6 +356,8 @@ def _expert_best_category(dice: List[int], remaining: List[str]) -> str:
     """Exact best category for a fixed dice set: the one with the highest
     score (upper-section bonus is already reflected because upper category
     scores are forced by the dice faces)."""
+    if not remaining:
+        return None
     return max(remaining, key=lambda c: score_for_category(dice, c))
 
 
@@ -440,6 +451,8 @@ def _expert_best_category_v2(dice: List[int], remaining: List[str],
     +35 lump sum when they secure it), while a 0 on a rare high-value category
     is never chosen.
     """
+    if not remaining:
+        return None
     best_cat = remaining[0]
     best_val = -1e18
     for c in remaining:
@@ -460,7 +473,15 @@ def _expert_best_category_v2(dice: List[int], remaining: List[str],
 # 6**k ordered outcomes but ~30x cheaper. Leaves use a precomputed score
 # table so no dict is rebuilt mid-search, and results are cached globally
 # across turns keyed by (dice multiset, rolls left, remaining categories).
-_EXPERT_CACHE: Dict[Any, float] = {}
+_EXPERT_CACHE_MAXSIZE = 50000
+_EXPERT_CACHE: Dict[Any, float] = OrderedDict()
+
+
+def _remember_expert_value(key, value):
+    _EXPERT_CACHE[key] = value
+    _EXPERT_CACHE.move_to_end(key)
+    while len(_EXPERT_CACHE) > _EXPERT_CACHE_MAXSIZE:
+        _EXPERT_CACHE.popitem(last=False)
 
 _FAC = [math.factorial(i) for i in range(7)]
 
@@ -513,6 +534,7 @@ def _expert_ev(dice, rolls_left: int, rem_key: frozenset, upper_sum: int) -> flo
     key = (ms, rolls_left, rem_key, upper_sum)
     cached = _EXPERT_CACHE.get(key)
     if cached is not None:
+        _EXPERT_CACHE.move_to_end(key)
         return cached
 
     # No rerolls left (or stop now): score the best available category by
@@ -522,7 +544,7 @@ def _expert_ev(dice, rolls_left: int, rem_key: frozenset, upper_sum: int) -> flo
     # uses, but exact.
     if rolls_left <= 0:
         val, _ = _expert_leaf_val(ms, rem_key, upper_sum)
-        _EXPERT_CACHE[key] = val
+        _remember_expert_value(key, val)
         return val
 
     unique_kept = {}
@@ -551,7 +573,7 @@ def _expert_ev(dice, rolls_left: int, rem_key: frozenset, upper_sum: int) -> flo
         if val > best:
             best = val
 
-    _EXPERT_CACHE[key] = best
+    _remember_expert_value(key, best)
     return best
 
 
@@ -589,7 +611,8 @@ def _expert_best_keep(dice: List[int], rolls_left: int, remaining: List[str],
         if val > best_val:
             best_val = val
             best_mask = mask
-    return best_mask
+    order = sorted(range(len(dice)), key=lambda i: (dice[i], i))
+    return sum(1 << order[i] for i in range(len(order)) if best_mask & (1 << i))
 
 
 class PokerDiceGame(BaseGame):
@@ -649,11 +672,11 @@ class PokerDiceGame(BaseGame):
         elif p['rolls'] <= 0:
             return None
 
-        keep: Set[int] = set(keep_indices or [])
-        prev = p['dice'] or [0] * 5
+        prev = p['dice']
+        keep: Set[int] = set(keep_indices or []) if prev else set()
         dice = []
         for i in range(5):
-            if i in keep and prev:
+            if i in keep:
                 dice.append(prev[i])
             else:
                 dice.append(random.randint(1, 6))
@@ -752,6 +775,9 @@ class PokerDiceGame(BaseGame):
         holding the state lock even though it can take real time at Expert
         difficulty.
         """
+        if (not isinstance(initial_dice, list) or len(initial_dice) != 5 or
+                any(type(die) is not int or not 1 <= die <= 6 for die in initial_dice)):
+            initial_dice = None
         remaining = _remaining_categories(p['scorecard'])
         diff = self.difficulty
 
@@ -1057,6 +1083,11 @@ class PokerDiceGame(BaseGame):
             'player2_id': self.player2_id,
             'solo': self.solo,
             'difficulty': self.difficulty,
+            'created_at': self.created_at,
+            'finished_at': self.finished_at,
+            'notification_events': list(getattr(self, 'notification_events', set()))[-500:],
+            'notification_outbox': [dict(item) for item in getattr(self, 'notification_outbox', [])[:500]],
+            'last_activity': dict(getattr(self, 'last_activity', {})),
             'phase': self.phase,
             'turn': self.turn,
             'surrendered': self.surrendered,

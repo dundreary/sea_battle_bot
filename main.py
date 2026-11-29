@@ -4,7 +4,10 @@ import json
 import logging
 import threading
 import time
+import secrets
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import parse_qs, urlsplit
+from client_ip import resolve_client_ip
 from telegram import BotCommand, MenuButtonWebApp, WebAppInfo
 from telegram.ext import Application, CommandHandler, MessageHandler, filters
 import config
@@ -29,7 +32,7 @@ STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 # its own JS/CSS, so a new deploy naturally busts old caches while a given
 # deploy's assets can be cached hard by the browser instead of being
 # re-downloaded on every single game open.
-ASSET_VERSION = str(int(time.time()))
+ASSET_VERSION = secrets.token_hex(8)
 
 # JS/CSS modules whose content changes on every deploy. Requested with a
 # ?v=<ASSET_VERSION> query string (see _serve_index), they are safe to cache
@@ -41,32 +44,52 @@ APP_MODULES = {"style.css", "common.js", "poker_dice.js", "checkers.js", "backga
 
 
 class MainHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def setup(self):
+        super().setup()
+        # Bound both slow request headers and idle HTTP/1.1 keep-alive waits.
+        self.connection.settimeout(15)
+
     def do_GET(self):
         path_only = self.path.split("?", 1)[0]
         if path_only == "/health":
             self._json({"status": "ok"})
-        elif path_only == "/" or path_only == "/index.html":
+        elif path_only in ("/", "/index.html", "/static/index.html"):
             self._serve_index()
         elif path_only.startswith("/static/"):
-            cache_busted = f"v={ASSET_VERSION}" in self.path
+            cache_busted = parse_qs(urlsplit(self.path).query).get('v') == [ASSET_VERSION]
             self._serve_file(path_only[1:], None, cache_busted=cache_busted)
         else:
             self._json({"error": "not found"}, 404)
 
     def do_POST(self):
-        length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(length).decode("utf-8") if length else "{}"
-        # Best-effort client key for the rate limiter. Behind a reverse proxy
-        # (e.g. Render) self.client_address[0] is the proxy's own address and
-        # collapses every real user into one shared bucket, so prefer the
-        # first X-Forwarded-For hop when present. This header is client-
-        # supplied and therefore throttle-oriented, NOT a hard quota: an
-        # attacker can rotate it freely, and the alternative (proxy address
-        # only) would lump all legitimate players into one shared limit.
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            self._json({"error": "unsupported_transfer_encoding"}, 501)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            self.close_connection = True
+            self._json({"error": "invalid_content_length"}, 400)
+            return
+        if length < 0 or length > 3 * 1024 * 1024:
+            self.close_connection = True
+            self._json({"error": "invalid_content_length"}, 413 if length > 0 else 400)
+            return
+        try:
+            body = self.rfile.read(length).decode("utf-8") if length else "{}"
+        except UnicodeDecodeError:
+            self._json({"error": "invalid_utf8"}, 400)
+            return
         fwd = self.headers.get("X-Forwarded-For")
-        client_ip = fwd.split(",")[0].strip() if fwd else self.client_address[0]
+        client_ip = resolve_client_ip(
+            self.client_address[0], fwd, config.TRUSTED_PROXY_CIDRS
+        )
         result = handle_api(self.path, body, client_ip=client_ip)
         self._json(result)
+
 
     def do_HEAD(self):
         # UptimeRobot (and most uptime monitors) probe with HEAD, not GET.
@@ -77,10 +100,12 @@ class MainHandler(BaseHTTPRequestHandler):
         path_only = self.path.split("?", 1)[0]
         if path_only == "/health":
             code, mime = 200, "application/json; charset=utf-8"
-        elif path_only == "/" or path_only == "/index.html":
+        elif path_only in ("/", "/index.html", "/static/index.html"):
             code, mime = 200, "text/html; charset=utf-8"
         elif path_only.startswith("/static/"):
-            code, mime = 200, "application/octet-stream"
+            file_path = os.path.join(STATIC_DIR, os.path.basename(path_only))
+            code = 200 if os.path.isfile(file_path) else 404
+            mime = self._guess_mime(file_path) if code == 200 else "application/json; charset=utf-8"
         else:
             code, mime = 404, "application/json; charset=utf-8"
         self.send_response(code)
@@ -131,7 +156,7 @@ class MainHandler(BaseHTTPRequestHandler):
             # hard instead of re-downloading ~150KB of JS/CSS on every single
             # game open, which unconditional no-cache used to cost.
             self.send_header("Cache-Control", "public, max-age=31536000, immutable")
-        elif base_name in APP_MODULES:
+        elif base_name in APP_MODULES or base_name.endswith('.svg'):
             self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
@@ -168,13 +193,20 @@ class MainHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         logger.info("HTTP %s", args[-1] if args else "")
 
+class AppHTTPServer(ThreadingHTTPServer):
+    # Leave headroom for brief bursts of Mini App polling while keeping the
+    # kernel accept backlog explicitly bounded.
+    request_queue_size = 64
+    daemon_threads = True
+
+
 def run_http():
     # ThreadingHTTPServer handles each request on its own thread (with
     # daemon_threads=True by default), instead of the old HTTPServer's
     # one-request-at-a-time behaviour where a single slow request (or an AI
     # move computation -- see api.py's UNLOCKED_* paths) froze the entire
     # app -- every game, every player -- for its whole duration.
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), MainHandler)
+    server = AppHTTPServer(("0.0.0.0", PORT), MainHandler)
     logger.info("HTTP server on port %s", PORT)
     server.serve_forever()
 

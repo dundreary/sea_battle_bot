@@ -88,6 +88,16 @@ class DurakApiTests(unittest.TestCase):
         record = stats.get_stats(1001)
         self.assertGreaterEqual(record["total"], 1)
 
+    def test_finished_surrender_retry_is_idempotent(self):
+        code, _ = self.play_solo()
+        before = stats.get_stats(1001)["total"]
+        state = api.durak_games[code].get_state(1)
+        retry = api._handle_durak_surrender(
+            {"code": code, "revision": state["revision"]}, 1001, code)
+        self.assertTrue(retry["ok"])
+        self.assertTrue(retry["already_finished"])
+        self.assertEqual(stats.get_stats(1001)["total"], before)
+
     def test_multi_membership_and_revision(self):
         r = self.take_action(api._handle_durak_new_multi({}, 1001, None))
         code = r["code"]

@@ -1,3 +1,4 @@
+import copy
 import random
 from typing import Dict, List, Optional, Any, Tuple
 
@@ -102,9 +103,11 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
     def available(point: int) -> bool:
         if not _opp_at(board, head_black, point, player, variant):
             return True
-        return variant == 'short' and abs(board[point]) == 1
+        return variant in ('short', 'long2') and abs(board[point]) == 1
 
     if bar[bar_idx] > 0:
+        if variant == 'long':
+            return moves
         if player == WHITE:
             enter_to = die - 1
         else:
@@ -265,7 +268,7 @@ def _expert_board_score(board: List[int], head_black: int, bar: List[int],
     my_pips = _pip_count(board, head_black, bar, off, player, variant)
     opp_pips = _pip_count(board, head_black, bar, off, opp, variant)
     score += (opp_pips - my_pips) * 2  # fewer pips left => higher score
-    score += off[player] * 50 - off[opp] * 50
+    score += off[0 if player == WHITE else 1] * 50 - off[0 if opp == WHITE else 1] * 50
     bar_idx = 0 if player == WHITE else 1
     opp_bar_idx = 1 if player == WHITE else 0
     score -= bar[bar_idx] * 60          # own checkers on the bar are bad
@@ -307,7 +310,11 @@ def _pip_count(board: List[int], head_black: int, bar: List[int], off: List[int]
         n = _count_at(board, head_black, i, player, variant)
         if variant == 'long' and i == HEAD and player == BLACK:
             continue
-        if player == WHITE:
+        if variant == 'long2':
+            pips += n * (i + 1 if player == WHITE else (i - 12) % POINTS + 1)
+        elif variant == 'long':
+            pips += n * (i + 1)
+        elif player == WHITE:
             pips += n * (24 - i)
         else:
             pips += n * (i + 1)
@@ -341,7 +348,7 @@ class BackgammonGame(BaseGame):
     def __init__(self, code: str, player1_id: int, player2_id: Optional[int] = None,
                  solo: bool = False, difficulty: int = 2, variant: str = 'short'):
         super().__init__(code, player1_id, player2_id, solo, difficulty)
-        self.variant = 'long2' if variant == 'long' else 'short'
+        self.variant = 'long2' if variant in ('long', 'long2') else 'short'
         if self.variant == 'long2':
             self.board: List[int] = [0] * POINTS
             self.board[HEAD] = 15
@@ -374,6 +381,7 @@ class BackgammonGame(BaseGame):
         # One-step undo of the human player's last move.
         self.undo_snapshot: Optional[Dict[str, Any]] = None
         self.undo_uid: Optional[int] = None
+        self.undo_expected = None
 
     def _record_visual_event(self, kind, move=None):
         self.visual_seq += 1
@@ -417,6 +425,7 @@ class BackgammonGame(BaseGame):
             winner = res["winner"]
             if winner == 2 and not self.solo:
                 self.player1_id, self.player2_id = self.player2_id, self.player1_id
+                self.first_roll = {1: self.first_roll.get(2), 2: self.first_roll.get(1)}
                 self.first_roll_swapped = True
             if (winner == 1) or (winner == 2 and not self.solo):
                 self.turn = WHITE
@@ -442,13 +451,29 @@ class BackgammonGame(BaseGame):
             'last_move': list(self.last_move) if self.last_move else None,
             'last_roll': list(self.last_roll), 'last_roller': self.last_roller,
             'visual_events': list(self.visual_events), 'visual_seq': self.visual_seq,
+            'opening_moves_made': self.opening_moves_made,
         }
+
+    def _undo_fingerprint(self):
+        """State signature after the move that an undo may reverse."""
+        return (tuple(self.board), self.head_black, tuple(self.bar), tuple(self.off),
+                tuple(self.dice), self.used_dice, self.turn, self.phase,
+                self.head_first_roll, self.head_moves, tuple(self.opened_players),
+                repr(self.last_move), tuple(self.last_roll), self.last_roller,
+                self.opening_moves_made, self.visual_seq, repr(self.visual_events))
 
     def undo_move(self, uid: int) -> Optional[Dict]:
         """Restore the board to just before this player's last move."""
         if self.phase != 'playing' or self.undo_uid != uid or not self.undo_snapshot:
             return None
         if self.turn != self.player_color(uid):
+            return None
+        if self.undo_expected is None or self._undo_fingerprint() != self.undo_expected:
+            # A newer roll/state transition invalidated this snapshot. Never
+            # restore it over a board that has since changed.
+            self.undo_snapshot = None
+            self.undo_uid = None
+            self.undo_expected = None
             return None
         snap = self.undo_snapshot
         self.board = list(snap['board'])
@@ -465,14 +490,15 @@ class BackgammonGame(BaseGame):
         self.last_roll = list(snap['last_roll'])
         self.last_roller = snap['last_roller']
         self.visual_events = list(snap['visual_events'])
-        self.visual_seq = snap['visual_seq']
+        self.opening_moves_made = snap.get('opening_moves_made', self.opening_moves_made)
         self.undo_snapshot = None
         self.undo_uid = None
+        self.undo_expected = None
         return self.get_state(uid)
 
     def undo_first_roll(self, uid: int) -> Optional[Dict]:
         """Roll back the opening dice before the first checker is moved."""
-        if self.player_color(uid) is None or self.phase != 'playing':
+        if self.player_color(uid) != self.turn or self.phase != 'playing':
             return None
         if not self.opening_roll_done or self.opening_moves_made:
             return None
@@ -489,7 +515,9 @@ class BackgammonGame(BaseGame):
         self.last_roll = []
         self.last_roller = None
         self.visual_events = []
-        self.visual_seq = 0
+        self.undo_snapshot = None
+        self.undo_uid = None
+        self.undo_expected = None
         self.opening_roll_done = False
         self.opening_moves_made = False
         return self.get_state(uid)
@@ -502,6 +530,11 @@ class BackgammonGame(BaseGame):
             return None
         if self.dice:
             return None
+        # An undo snapshot is valid only within the roll it was created for.
+        # Starting a fresh roll permanently closes the previous undo window.
+        self.undo_snapshot = None
+        self.undo_uid = None
+        self.undo_expected = None
         self.dice = roll_dice()
         self.used_dice = 0
         self.last_roll = list(self.dice)
@@ -540,13 +573,14 @@ class BackgammonGame(BaseGame):
             paths = [p for p in paths if p[0][0] == largest]
         return paths
 
-    def _turn_choices(self):
-        return list(dict.fromkeys(path[0] for path in self._turn_paths()))
+    def _turn_choices(self, paths=None):
+        return list(dict.fromkeys(path[0] for path in
+                                  (self._turn_paths() if paths is None else paths)))
 
-    def _combined_paths(self):
+    def _combined_paths(self, sequences=None):
         """Continuous legal moves of one checker, including bearing off."""
         paths = {}
-        for sequence in self._turn_paths():
+        for sequence in self._turn_paths() if sequences is None else sequences:
             start = sequence[0][1][0]
             previous = sequence[0][1][1]
             for end in range(1, len(sequence)):
@@ -577,14 +611,14 @@ class BackgammonGame(BaseGame):
             return 2
         return 1
 
-    def _make_single_move(self, from_idx: int, to_idx: int) -> bool:
+    def _make_single_move(self, from_idx: int, to_idx: int, choices=None) -> bool:
         """Apply one die move. Returns True if the move was valid and applied."""
         if not self.dice or self.used_dice >= len(self.dice):
             return False
         head = (HEAD if self.turn == WHITE else 11) if self.variant == 'long2' else HEAD
         if self.variant in ('long', 'long2') and from_idx == head and self.head_moves >= self._head_limit():
             return False
-        choices = self._turn_choices()
+        choices = self._turn_choices() if choices is None else choices
         for i in range(self.used_dice, len(self.dice)):
             die_val = self.dice[i]
             if (die_val, (from_idx, to_idx)) in choices:
@@ -611,6 +645,9 @@ class BackgammonGame(BaseGame):
         color = self.player_color(uid)
         if color is None or color != self.turn or self.phase != 'playing':
             return None
+        if (type(from_idx) is not int or type(to_idx) is not int or
+                from_idx not in range(-1, POINTS) or to_idx not in range(-1, POINTS)):
+            return None
         if not self.solo and self.player2_id is None:
             return None
         if not self.dice:
@@ -619,11 +656,14 @@ class BackgammonGame(BaseGame):
         before = self._snapshot_move()
         self._skip_blocked_dice()
         if self.used_dice >= len(self.dice):
-            self._finish_turn(run_bot=True)
+            self._finish_turn(run_bot=False)
             return self.get_state(uid)
 
-        combined = self._combined_paths().get((from_idx, to_idx))
-        ok = self._make_single_move(from_idx, to_idx)
+        turn_paths = self._turn_paths()
+        combined = self._combined_paths(turn_paths).get((from_idx, to_idx))
+        choices = self._turn_choices(turn_paths)
+        ok = self._make_single_move(from_idx, to_idx, choices)
+        made_moves = [(from_idx, to_idx)] if ok else []
         if not ok and combined:
             head = 11 if self.variant == 'long2' and self.turn == BLACK else HEAD
             for die, (src, dst) in combined:
@@ -635,16 +675,23 @@ class BackgammonGame(BaseGame):
                 self.dice[i], self.dice[self.used_dice] = self.dice[self.used_dice], self.dice[i]
                 self.used_dice += 1
                 self._record_visual_event('move', (src, dst))
+                made_moves.append((src, dst))
             ok = True
+            self.opening_moves_made = True
         if not ok:
             return None
 
+        self.last_move = made_moves
+
         self.undo_snapshot = before
         self.undo_uid = uid
+        self.undo_expected = None
         self._auto_pass()
 
         if self.used_dice >= len(self.dice):
-            self._finish_turn(run_bot=True)
+            self._finish_turn(run_bot=False)
+        if self.undo_snapshot is not None:
+            self.undo_expected = self._undo_fingerprint()
         return self.get_state(uid)
 
     def _finish_turn(self, run_bot: bool = True):
@@ -685,6 +732,8 @@ class BackgammonGame(BaseGame):
         return False
 
     def _switch_turn(self):
+        if self.opening_roll_done:
+            self.opening_moves_made = True
         if self.variant == 'long2' and self.turn not in self.opened_players:
             self.opened_players.append(self.turn)
         self.dice = []
@@ -693,6 +742,7 @@ class BackgammonGame(BaseGame):
         self.head_first_roll = False
         self.undo_snapshot = None
         self.undo_uid = None
+        self.undo_expected = None
         self.turn = opponent(self.turn)
 
     def _choose_medium_move(self, die_val):
@@ -759,6 +809,12 @@ class BackgammonGame(BaseGame):
             die_val = self.dice[self.used_dice]
             choices = self._turn_choices()
             choice = max(choices, key=lambda item: evaluate_move(self.board, self.head_black, self.bar, self.off, BLACK, item[1][0], item[1][1], self.variant)) if choices else None
+            if expert:
+                for candidate_die in dict.fromkeys(die for die, _ in choices):
+                    candidate = self._choose_expert_move(candidate_die)
+                    if (candidate_die, candidate) in choices:
+                        choice = (candidate_die, candidate)
+                        break
             mv = choice[1] if choice else None
             if mv is None:
                 break
@@ -777,12 +833,12 @@ class BackgammonGame(BaseGame):
         if self.used_dice < len(self.dice):
             if self._turn_choices():
                 return None
-        self._finish_turn(run_bot=True)
+        self._finish_turn(run_bot=False)
         return self.get_state(uid)
 
     def surrender(self, uid: int) -> Optional[Dict]:
         color = self.player_color(uid)
-        if color is None or self.phase != 'playing':
+        if color is None or self.phase not in ('playing', 'roll') or (not self.solo and self.player2_id is None):
             return None
         self.winner = self.player1_id if color == BLACK else (self.player2_id or 0)
         self.phase = 'finished'
@@ -794,8 +850,9 @@ class BackgammonGame(BaseGame):
         remaining = self._remaining_dice()
         moves_for_current: List[Tuple[int, int]] = []
         if my_turn and remaining:
-            moves_for_current = [move for _, move in self._turn_choices()]
-            moves_for_current.extend(self._combined_paths())
+            paths = self._turn_paths()
+            moves_for_current = [move for _, move in self._turn_choices(paths)]
+            moves_for_current.extend(self._combined_paths(paths))
         return {
             'code': self.code,
             'solo': self.solo,
@@ -815,12 +872,12 @@ class BackgammonGame(BaseGame):
             'you': uid,
             'opponent_joined': self.player2_id is not None,
             'winner': self.winner,
-            'last_move': self.last_move,
+            'last_move': list(self.last_move) if self.last_move else None,
             'last_roll': list(self.last_roll),
             'last_roller': self.last_roller,
             'visual_events': list(self.visual_events),
             'can_undo_first_roll': bool(self.opening_roll_done and not self.opening_moves_made
-                                        and self.phase == 'playing'),
+                                        and self.phase == 'playing' and my_turn),
             'can_undo_move': bool(self.undo_snapshot and self.undo_uid == uid
                                   and self.phase == 'playing'),
             'legal_moves': [[list(m) for m in [[f, t]]] for f, t in moves_for_current],
@@ -847,7 +904,7 @@ class BackgammonGame(BaseGame):
             'turn': self.turn,
             'phase': self.phase,
             'winner': self.winner,
-            'last_move': self.last_move,
+            'last_move': list(self.last_move) if self.last_move else None,
             'last_roll': list(self.last_roll),
             'last_roller': self.last_roller,
             'visual_events': list(self.visual_events),
@@ -855,13 +912,18 @@ class BackgammonGame(BaseGame):
             'opening_roll_done': self.opening_roll_done,
             'first_roll_swapped': self.first_roll_swapped,
             'opening_moves_made': self.opening_moves_made,
-            'undo_snapshot': self.undo_snapshot,
+            'undo_snapshot': copy.deepcopy(self.undo_snapshot),
             'undo_uid': self.undo_uid,
+            'undo_expected': self.undo_expected,
             'first_roll': self.first_roll_dict(),
             'head_first_roll': self.head_first_roll,
             'head_moves': self.head_moves,
             'opened_players': self.opened_players,
             'created_at': self.created_at,
+            'finished_at': self.finished_at,
+            'notification_events': list(getattr(self, 'notification_events', set()))[-500:],
+            'notification_outbox': [dict(item) for item in getattr(self, 'notification_outbox', [])[:500]],
+            'last_activity': dict(getattr(self, 'last_activity', {})),
         }
 
     @staticmethod
@@ -894,6 +956,12 @@ class BackgammonGame(BaseGame):
         game.opening_moves_made = data.get('opening_moves_made', False)
         game.undo_snapshot = data.get('undo_snapshot')
         game.undo_uid = data.get('undo_uid')
+        game.undo_expected = data.get('undo_expected')
+        if game.undo_snapshot is not None and game.undo_expected is None:
+            # Legacy persisted snapshots lack a state guard and cannot safely
+            # be applied after restart.
+            game.undo_snapshot = None
+            game.undo_uid = None
         game.head_first_roll = data.get('head_first_roll', True)
         game.head_moves = data.get('head_moves', 0)
         game.opened_players = data.get('opened_players', [])

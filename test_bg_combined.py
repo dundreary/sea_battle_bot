@@ -23,8 +23,6 @@ class CombinedMoves(unittest.TestCase):
    with self.subTest(variant=variant):
     g=self.game(src,[4,1],variant);g.board[src]=-1;g.turn=BLACK
     self.assertIn([src,-1],[m for seq in g.get_state(2)['legal_moves'] for m in seq]);self.assertIsNotNone(g.move(2,src,-1));self.assertEqual(g.off[1],1)
-if __name__=='__main__':unittest.main()
-
 class FirstRollUndo(unittest.TestCase):
  def test_undo_before_first_move(self):
   from backgammon import BackgammonGame, WHITE
@@ -63,3 +61,5 @@ class UndoAfterTurnSwitch(unittest.TestCase):
   self.assertIsNotNone(g.move(1,22,-1))
   self.assertFalse(g.get_state(1)['can_undo_move'])
   self.assertIsNone(g.undo_move(1))
+
+if __name__=='__main__':unittest.main()

@@ -10,6 +10,7 @@ state modules).
 """
 from typing import Any, Dict, Optional
 import time
+import copy
 
 GAME_TYPES = ("sea_battle", "poker_dice", "checkers", "backgammon", "durak")
 
@@ -72,8 +73,8 @@ def record_match(game_type: str, code: str, player1_id, player2_id, solo: bool, 
         return
     if player1_id:
         _record_one(game_type, code, player1_id, p1_result, player2_id if not solo else None, solo)
-    if player2_id and not solo:
-        _record_one(game_type, code, player2_id, _MIRROR[p1_result], player1_id, solo)
+    if player2_id and (not solo or not player1_id):
+        _record_one(game_type, code, player2_id, _MIRROR[p1_result], player1_id if not solo else None, solo)
 
 
 def get_stats(uid) -> Dict[str, Any]:
@@ -89,8 +90,8 @@ def get_stats(uid) -> Dict[str, Any]:
         "draws": rec["draws"],
         "total": total,
         "winrate": winrate,
-        "by_game": rec["by_game"],
-        "history": rec["history"],
+        "by_game": copy.deepcopy(rec["by_game"]),
+        "history": copy.deepcopy(rec["history"]),
     }
 
 
@@ -120,4 +121,25 @@ def to_dict() -> Dict[str, Any]:
 
 def load_from_dict(data: Optional[Dict[str, Any]]) -> None:
     global _stats
-    _stats = data or {}
+    if not isinstance(data, dict):
+        return
+    clean = {}
+    for uid, source in data.items():
+        if not isinstance(source, dict):
+            continue
+        rec = _fresh_record()
+        for field in ('wins', 'losses', 'draws'):
+            value = source.get(field)
+            if type(value) is int and value >= 0:
+                rec[field] = value
+        games = source.get('by_game')
+        if isinstance(games, dict):
+            for name, values in games.items():
+                if not isinstance(values, dict):
+                    continue
+                rec['by_game'][name] = {field: values.get(field) if type(values.get(field)) is int and values.get(field) >= 0 else 0 for field in ('wins', 'losses', 'draws')}
+        history = source.get('history')
+        if isinstance(history, list):
+            rec['history'] = copy.deepcopy(history[:MAX_HISTORY_PER_PLAYER])
+        clean[str(uid)] = rec
+    _stats = clean

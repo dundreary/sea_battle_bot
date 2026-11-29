@@ -115,7 +115,8 @@ async function ckRefreshState(){
  showRevealBanner(''+{ru:'Ход соперника',uk:'Хід суперника',en:"Opponent's move"}[lang]);
  }
  }
- const sig = JSON.stringify([st.phase, st.board, st.turn, st.my_color, st.my_turn, st.highlighted_cells, st.solo, st.opponent_joined, st.winner, st.last_move]);
+ if(st.messages && st.messages.length){ showIncomingMessages(st.messages); st.messages=[]; }
+ const sig = JSON.stringify([st.phase, st.board, st.turn, st.my_color, st.my_turn, st.highlighted_cells, st.solo, st.opponent_joined, st.winner, st.last_move, st.my_roll, st.opp_roll]);
  if(sig===_lastCKSig) return;
  _lastCKSig = sig;
  ckShowGame(res.state);
@@ -145,7 +146,6 @@ async function ckShowGame(st){
  $('bgArea').style.display='none';
  const _sh=$('shipHint'); if(_sh) _sh.innerHTML='';
  }
- setThemeSelectorVisibility(false);
  $('header').classList.add('in-game');
  document.title=t('checkers');
  $('gameInfo').textContent='';
@@ -471,7 +471,9 @@ async function ckGetHint(){
  // destination and look like several moves at once.
  ckSelected=null;
  ckHint=[sr,sc,er,ec];
- setStatus(''+String.fromCharCode(65+sc)+(8-sr)+' → '+String.fromCharCode(65+ec)+(8-er),'');
+ const path=Array.isArray(h.path)?h.path:[[h.end[0],h.end[1]]];
+ const squares=[[h.start[0],h.start[1]],...path].map(([r,c])=>{if(flip){r=7-r;c=7-c;}return String.fromCharCode(65+c)+(8-r)});
+ setStatus(squares.join(' → '),'');
  ckRenderBoard(ckState);
 }
 

@@ -1,3 +1,5 @@
+import copy
+
 from base_game import BaseGame
 
 BOARD_SIZE = 8
@@ -8,6 +10,14 @@ WHITE_KING = 3
 BLACK_KING = 4
 
 PIECE_NAMES = {EMPTY: '.', WHITE: 'w', BLACK: 'b', WHITE_KING: 'W', BLACK_KING: 'B'}
+
+
+def _endgame_draw_limit(board):
+    pieces = [piece for row in board for piece in row if piece != EMPTY]
+    if WHITE_KING not in pieces or BLACK_KING not in pieces:
+        return None
+    # The rule limits are full moves; this counter advances once per player move.
+    return {2: 10, 3: 10, 4: 60, 5: 60, 6: 120, 7: 120}.get(len(pieces))
 
 
 def initial_board():
@@ -59,8 +69,11 @@ def get_simple_moves(board, r, c):
     moves = []
     for dr, dc in get_directions(piece):
         nr, nc = r + dr, c + dc
-        if in_bounds(nr, nc) and board[nr][nc] == EMPTY:
+        while in_bounds(nr, nc) and board[nr][nc] == EMPTY:
             moves.append(((r, c), [(nr, nc)]))
+            if not is_king(piece):
+                break
+            nr, nc = nr + dr, nc + dc
     return moves
 
 
@@ -77,14 +90,17 @@ def find_multi_captures(board, r, c, piece=None, path=None, captured=None, start
     moves = []
     for dr, dc in get_directions(piece, capture=True):
         mr, mc = r + dr, c + dc
-        nr, nc = r + 2 * dr, c + 2 * dc
-        if in_bounds(nr, nc) and board[nr][nc] == EMPTY and in_bounds(mr, mc):
+        if is_king(piece):
+            while in_bounds(mr, mc) and board[mr][mc] == EMPTY:
+                mr, mc = mr + dr, mc + dc
+        nr, nc = mr + dr, mc + dc
+        if in_bounds(mr, mc) and in_bounds(nr, nc):
             mid = board[mr][mc]
             # Russian draughts (§6.1.5.9): you may pass through the same square
             # more than once; only re-jumping the same opponent piece is
-            # forbidden. Captured pieces are also removed from the board as we
-            # recurse, so the capture sequence stays finite either way.
-            if mid != EMPTY and piece_color(mid) != color and (mr, mc) not in captured:
+            # Remove pieces as they are captured; `captured` separately keeps
+            # the same target from being captured twice in one sequence.
+            while mid != EMPTY and piece_color(mid) != color and (mr, mc) not in captured and in_bounds(nr, nc) and board[nr][nc] == EMPTY:
                 new_board = [row[:] for row in board]
                 new_board[mr][mc] = EMPTY
                 new_board[r][c] = EMPTY
@@ -109,6 +125,9 @@ def find_multi_captures(board, r, c, piece=None, path=None, captured=None, start
                     moves.extend(sub)
                 else:
                     moves.append((start_pos, path[1:] + [(nr, nc)], list(captured + [(mr, mc)])))
+                if not is_king(piece):
+                    break
+                nr, nc = nr + dr, nc + dc
     return moves
 
 
@@ -272,18 +291,15 @@ class CheckersGame(BaseGame):
         # Invalidate cached moves since board changed
         if hasattr(self, '_cached_moves'):
             del self._cached_moves
-        # No-progress draw rule (Russian draughts): a capture or a man's forward
-        # advance resets the counter; otherwise it increments. 30 plies (~15
-        # full moves) without progress ends the game as a draw.
-        if captures:
+        # Russian draughts endgame clock: reset when material changes (a
+        # capture or promotion), otherwise count moves while both sides have
+        # kings. Threshold depends on total material and is checked below.
+        landed_piece = self.board[move[1][-1][0]][move[1][-1][1]]
+        promoted = moved_piece in (WHITE, BLACK) and landed_piece in (WHITE_KING, BLACK_KING)
+        if captures or promoted:
             self.no_progress_plies = 0
         else:
-            advanced = False
-            if moved_piece in (WHITE, BLACK):
-                fr, _ = move[1][-1]
-                if (moved_piece == WHITE and fr < sr) or (moved_piece == BLACK and fr > sr):
-                    advanced = True
-            self.no_progress_plies = 0 if advanced else self.no_progress_plies + 1
+            self.no_progress_plies += 1
         self.switch_turn()
         occurrences = self._record_position()
         if not has_pieces(self.board, self.turn):
@@ -300,8 +316,11 @@ class CheckersGame(BaseGame):
             self.draw = True
             self.phase = "finished"
             return True
-        # Draw: 30 plies of non-capturing king-only moves (~15 each).
-        if self.no_progress_plies >= 30:
+        # Official Russian draughts limits: 5 / 30 / 60 moves in 2–3 / 4–5 /
+        # 6–7 piece endings where both players have kings and material has not
+        # changed. The counter advances once per move (ply).
+        draw_limit = _endgame_draw_limit(self.board)
+        if draw_limit is not None and self.no_progress_plies >= draw_limit:
             self.winner = None
             self.draw = True
             self.phase = "finished"
@@ -355,7 +374,7 @@ class CheckersGame(BaseGame):
             "roll_resolved": roll_resolved,
             "winner": self.winner,
             "draw": self.draw,
-            "last_move": self.last_move,
+            "last_move": copy.deepcopy(self.last_move),
             "piece_counts": {
                 "white": count_pieces(self.board, WHITE),
                 "black": count_pieces(self.board, BLACK),
@@ -405,7 +424,7 @@ class CheckersGame(BaseGame):
             "roll_resolved": roll_resolved,
             "winner": self.winner,
             "draw": self.draw,
-            "last_move": self.last_move,
+            "last_move": copy.deepcopy(self.last_move),
             "piece_counts": {
                 "white": count_pieces(self.board, WHITE),
                 "black": count_pieces(self.board, BLACK),
@@ -435,8 +454,12 @@ class CheckersGame(BaseGame):
             "winner": self.winner,
             "draw": self.draw,
             "no_progress_plies": self.no_progress_plies,
-            "last_move": self.last_move,
+            "last_move": copy.deepcopy(self.last_move),
             "created_at": self.created_at,
+            "finished_at": self.finished_at,
+            "notification_events": list(getattr(self, 'notification_events', set()))[-500:],
+            "notification_outbox": [dict(item) for item in getattr(self, 'notification_outbox', [])[:500]],
+            "last_activity": dict(getattr(self, 'last_activity', {})),
             "first_roll": self.first_roll_dict(),
             # Repetition history, so threefold-draw detection survives a
             # restart. Position key is (flattened_board, side_to_move).

@@ -3,6 +3,8 @@ import json
 import time
 import logging
 import threading
+import tempfile
+import copy
 
 from registry import REGISTRIES, STATE_LOCK
 
@@ -17,14 +19,23 @@ bg = REGISTRIES["backgammon"]
 dk = REGISTRIES["durak"]
 
 PERSIST_PATH = os.path.join(os.path.dirname(__file__), 'data', 'persist.json')
+_commit_lock = threading.Lock()
+_snapshot_seq = 0
+_committed_seq = 0
 
 
 def _write(data):
     os.makedirs(os.path.dirname(PERSIST_PATH), exist_ok=True)
-    tmp = PERSIST_PATH + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, default=str)
-    os.replace(tmp, PERSIST_PATH)
+    fd, tmp = tempfile.mkstemp(prefix='.persist-', suffix='.tmp', dir=os.path.dirname(PERSIST_PATH))
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            # Compact JSON avoids spending time emitting whitespace in the
+            # frequent full-state snapshot; the schema is unchanged.
+            json.dump(data, f, ensure_ascii=False, separators=(',', ':'), default=str)
+        os.replace(tmp, PERSIST_PATH)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def _read():
@@ -58,7 +69,9 @@ def _deserialize_games(data_dict, from_dict_fn, check_age=True):
                 games[code] = game
             else:
                 created = (getattr(game, 'finished_at', 0) or 0) or getattr(game, 'created_at', 0)
-                if now - created < MAX_AGE or gdata.get('phase') != 'finished':
+                age = now - created
+                if (0 <= age < MAX_AGE or
+                        gdata.get('phase') not in ('finished', 'cancelled')):
                     games[code] = game
         except Exception:
             logger.exception("Failed to deserialize game %s", code)
@@ -80,7 +93,7 @@ def save():
     global _dirty
     with _dirty_lock:
         _dirty = True
-    _flush_event.set()
+        _flush_event.set()
 
 
 def flush():
@@ -92,10 +105,16 @@ def flush():
     global _dirty
     with _dirty_lock:
         _dirty = False
-    _dump()
+    try:
+        _dump()
+    except Exception:
+        with _dirty_lock:
+            _dirty = True
+        raise
 
 
 def _dump():
+    global _snapshot_seq, _committed_seq
     with STATE_LOCK:
         import stats
         data = {
@@ -111,9 +130,18 @@ def _dump():
             'backgammon_player_games': {str(k): v for k, v in bg.player_games.items()},
             'durak_games': _serialize_games(dk.games, lambda g: g.to_dict()),
             'durak_player_games': {str(k): v for k, v in dk.player_games.items()},
-            'stats': stats.to_dict(),
+            'stats': copy.deepcopy(stats.to_dict()),
         }
-    _write(data)
+        # Game serializers already materialize detached JSON-ready lists/maps,
+        # and stats was copied above while STATE_LOCK is held. A second deep
+        # copy here duplicated the entire live snapshot before every write.
+        _snapshot_seq += 1
+        snapshot_seq = _snapshot_seq
+    with _commit_lock:
+        if snapshot_seq <= _committed_seq:
+            return
+        _write(data)
+        _committed_seq = snapshot_seq
 
 
 _dirty = False
@@ -123,12 +151,29 @@ PERSIST_INTERVAL = 1.5
 
 
 def _persistence_worker():
+    global _dirty
     while True:
-        _flush_event.wait(PERSIST_INTERVAL)
+        _flush_event.wait()
+        # Coalesce a burst of save() calls into one full snapshot. The fixed
+        # window starts at the first save, so a continuous stream cannot
+        # postpone persistence forever.
+        deadline = time.monotonic() + PERSIST_INTERVAL
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            _flush_event.wait(remaining)
+            _flush_event.clear()
         with _dirty_lock:
             if not _dirty:
                 continue
-        flush()
+            _dirty = False
+        try:
+            _dump()
+        except Exception:
+            with _dirty_lock:
+                _dirty = True
+            logger.exception("Failed to persist state; retrying")
 
 
 threading.Thread(target=_persistence_worker, name="persistence", daemon=True).start()
@@ -144,6 +189,9 @@ def load():
 
     data = _read()
     if not data:
+        return
+    if not isinstance(data, dict) or data.get('version', 1) != 1:
+        logger.error("Unsupported or invalid persistence format")
         return
 
     stats.load_from_dict(data.get('stats'))
