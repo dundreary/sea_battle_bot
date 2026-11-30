@@ -1769,4 +1769,15 @@ check('repeat(8,minmax(0,1fr))' in css_content
       and "available_colors" in _filler_src,
       "Filler UI uses the approved board palette and server-provided legal colors")
 
+# A tie on the opening roll changes only my_roll/opp_roll: the waiting player's
+# poll must still re-render, or both players wait forever.
+_pd_js_audit = open("static/poker_dice.js").read()
+_bg_js_audit = open("static/backgammon.js").read()
+check("st.opponent_joined, st.my_roll, st.opp_roll]);" in _pd_js_audit
+      and "st.rematch, st.my_roll, st.opp_roll]);" in _bg_js_audit,
+      "poker dice and backgammon polls re-render on an opening-roll tie")
+check("/api/pd_bot_keep" not in api._HANDLERS and "/api/pd_bot_keep" not in api.UNLOCKED_PATHS,
+      "unused unlocked pd_bot_keep endpoint is removed")
+check("st.opponent_hand_score ?? diceTotal(dice)" in _pd_js_audit,
+      "opponent hand label shows the combination's points, not the dice sum")
 print("\nALL SMOKE TESTS PASSED")

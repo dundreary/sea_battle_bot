@@ -1141,7 +1141,7 @@ def _handle_pd_roll_first(data, uid, code):
     if res.get("winner"):
         first_uid = game.player1_id if game.turn == 1 else game.player2_id
         pending = _notify_recipient(
-            game, first_uid, "🎲 Ваш ход в Покерных костях.", "started")
+            game, first_uid, "🎲 Ваш ход в игре «Покер в кости».", "started")
     return ({"ok": True, "state": game.get_state(game.player_num(uid)), "roll": res,
              "roll_resolved": bool(res.get("winner")),
              "needs_bot_turn": needs_bot_turn}, pending)
@@ -1172,7 +1172,7 @@ def _handle_pd_reroll_first(data, uid, code):
         if res.get("winner"):
             first_uid = game.player1_id if game.turn == 1 else game.player2_id
             pending = _notify_recipient(
-                game, first_uid, "🎲 Ваш ход в Покерных костях.", "started")
+                game, first_uid, "🎲 Ваш ход в игре «Покер в кости».", "started")
         return ({"ok": True, "state": game.get_state(pnum), "roll": res,
                  "roll_resolved": bool(res.get("winner")),
                  "needs_bot_turn": needs_bot_turn}, pending)
@@ -1216,13 +1216,13 @@ def _handle_pd_score(data, uid, code):
     _mark_active(game, uid)
     if game.phase == 'finished':
         _record_match_stats("poker_dice", game)
-        pending = _notify_opponent(game, uid, "🎲 Игра в Покерные кости окончена.", "finished", force=True)
+        pending = _notify_opponent(game, uid, "🎲 Игра «Покер в кости» окончена.", "finished", force=True)
     elif game.player_num(uid) != game.turn:
         # In solo, turn==2 here means the bot is up next but hasn't played
         # yet (bot_turn() runs as a separate follow-up request), so there is
         # no opponent to notify yet.
         if not game.solo:
-            pending = _notify_opponent(game, uid, "🎲 Ваш ход в Покерных костях.", f"score:{uid}:{category}")
+            pending = _notify_opponent(game, uid, "🎲 Ваш ход в игре «Покер в кости».", f"score:{uid}:{category}")
         else:
             pending = []
     else:
@@ -1284,67 +1284,6 @@ def _handle_pd_bot_turn(data, uid, code):
                 game._pd_bot_turn_inflight = False
 
 
-def _handle_pd_bot_keep(data, uid, code):
-    """Compute just the bot's keep-mask for the given dice, without touching
-    game state.  Called by the step-by-step client-driven bot turn so the
-    server thinks while the client animates each roll.
-
-    The expensive Expert expectimax runs WITHOUT the global lock (same
-    pattern as _handle_pd_bot_turn / _handle_checkers_hint).
-    """
-    dice = data.get("dice")
-    rolls_left = data.get("rolls_left", 0)
-    if not isinstance(dice, list) or len(dice) != 5 or any(type(d) is not int or not 1 <= d <= 6 for d in dice):
-        return {"ok": False, "error": "invalid_dice"}
-    if type(rolls_left) is not int or not 0 <= rolls_left <= 2:
-        return {"ok": False, "error": "invalid_rolls_left"}
-
-    with _state_lock:
-        game, err = _get_game(pd_games, code, uid)
-        if err:
-            return err
-        if game.player_num(uid) != 1:
-            return {"ok": False, "error": "not_in_game"}
-        if not game.solo:
-            return {"ok": False, "error": "not_solo"}
-        # Snapshot mutable state needed for the computation.
-        diff = game.difficulty
-
-    # Heavy computation outside the lock.
-    from poker_dice import (_bot_keep_simple, _bot_best_keep,
-                            _expert_best_keep, _expert_best_keep_mc,
-                            _KEEP_ALL, _remaining_categories)
-    with _state_lock:
-        game2 = pd_games.get(code)
-        if game2 is None:
-            return {"ok": False, "error": "game_not_found"}
-        remaining = _remaining_categories(game2.players[2]['scorecard'])
-        scorecard = dict(game2.players[2]['scorecard'])
-    if not remaining:
-        return {"ok": False, "error": "no_categories"}
-
-    if diff <= 1:
-        mask = _KEEP_ALL
-    elif diff == 2:
-        mask = _bot_keep_simple(dice)
-    elif diff == 3:
-        mask = _bot_best_keep(dice, rolls_left, remaining)
-    else:
-        if os.environ.get('PD_USE_OLD_EXACT') == '1':
-            mask = _expert_best_keep(dice, rolls_left, remaining, scorecard)
-        else:
-            mask = _expert_best_keep_mc(dice, rolls_left, remaining, scorecard)
-
-    # All currently active keep algorithms (_expert_best_keep_mc, _bot_best_keep,
-    # _bot_keep_simple) return a mask corresponding to the *raw* (unsorted)
-    # dice array passed in.
-    kept = [i for i in range(5) if (mask >> i) & 1]
-    rerolled = [i for i in range(5) if i not in set(kept)]
-    all_kept = (mask == _KEEP_ALL)
-
-    return {"ok": True, "kept": kept, "rerolled": rerolled, "all_kept": all_kept}
-
-
 def _handle_pd_bot_score(data, uid, code):
     # Preserve the legacy endpoint, but generate and score the bot's dice on
     # the server: a client-supplied history cannot prove how dice were rolled.
@@ -1354,7 +1293,7 @@ def _handle_pd_bot_score(data, uid, code):
 def _handle_pd_surrender(data, uid, code):
     return _surrender_game(
         pd_games, pd_player_games, code, uid,
-        "🎲 Друг сдался в Покерных костях.", "surrender", "poker_dice",
+        "🎲 Друг сдался в игре «Покер в кости».", "surrender", "poker_dice",
         state_fn=lambda g, u: g.get_state(g.player_num(u)) if g.player_num(u) is not None else None,
     )
 
@@ -2537,7 +2476,6 @@ _HANDLERS = {
     "/api/pd_roll": _handle_pd_roll,
     "/api/pd_score": _handle_pd_score,
     "/api/pd_bot_turn": _handle_pd_bot_turn,
-    "/api/pd_bot_keep": _handle_pd_bot_keep,
     "/api/pd_bot_score": _handle_pd_bot_score,
     "/api/pd_state": _handle_pd_state,
     "/api/pd_surrender": _handle_pd_surrender,
@@ -2612,7 +2550,7 @@ NOTIFY_PATHS = {
 # game), so it's split out from the plain default-locked set below rather
 # than reusing NOTIFY_PATHS, which always wraps the whole call in the lock.
 UNLOCKED_NOTIFY_PATHS = {"/api/checkers_bot_turn"}
-UNLOCKED_PATHS = {"/api/prepare_invite", "/api/checkers_hint", "/api/pd_bot_turn", "/api/pd_bot_keep", "/api/pd_bot_score",
+UNLOCKED_PATHS = {"/api/prepare_invite", "/api/checkers_hint", "/api/pd_bot_turn", "/api/pd_bot_score",
                   "/api/bg_bot_turn"}
 
 # Handlers on these paths can end a strip game and must deliver the loser's

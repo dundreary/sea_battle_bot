@@ -633,6 +633,33 @@ def _expert_best_keep(dice: List[int], rolls_left: int, remaining: List[str],
     return sum(1 << order[i] for i in range(len(order)) if best_mask & (1 << i))
 
 
+_SOLVER = None
+_SOLVER_LOCK = threading.Lock()
+
+
+def _optimal_solver():
+    """The exact Expert solver (pd_solver), or None when its table is missing.
+
+    Imported lazily: pd_solver imports this module for the scoring rules.
+    """
+    global _SOLVER
+    if _SOLVER is None:
+        with _SOLVER_LOCK:
+            if _SOLVER is None:
+                try:
+                    import pd_solver
+                    if not pd_solver.table_available():
+                        raise FileNotFoundError(pd_solver.TABLE_PATH)
+                    pd_solver.future_value(0, 0)   # load and validate once
+                    _SOLVER = pd_solver
+                except Exception as exc:  # fall back to the Monte-Carlo bot
+                    import logging
+                    logging.getLogger(__name__).warning(
+                        "Poker Dice optimal solver unavailable: %r", exc)
+                    _SOLVER = False
+    return _SOLVER or None
+
+
 class PokerDiceGame(BaseGame):
     def __init__(self, code: str, player1_id: int, player2_id: Optional[int] = None, solo: bool = False, difficulty: int = 3):
         super().__init__(code, player1_id, player2_id, solo, difficulty)
@@ -853,8 +880,12 @@ class PokerDiceGame(BaseGame):
                     mask = _bot_keep_simple(p['dice'])
                 elif diff == 3:
                     mask = _bot_best_keep(p['dice'], p['rolls'], remaining)
+                elif _optimal_solver() is not None:
+                    # Expert: exact optimal play from the precomputed value
+                    # table (pd_solver.py) -- maximises expected final score.
+                    mask = _optimal_solver().best_keep_mask(p['dice'], p['rolls'], p['scorecard'])
                 else:
-                    # Expert: bonus-aware Monte-Carlo keep engine. The original
+                    # Expert fallback: bonus-aware Monte-Carlo keep engine. The original
                     # all-mask exact search (_expert_best_keep) is retained
                     # behind PD_USE_OLD_EXACT=1 for reference; it was measurably
                     # weaker because the marginal objective spuriously preferred
@@ -866,7 +897,9 @@ class PokerDiceGame(BaseGame):
                 if mask == _KEEP_ALL:
                     break
                 _bot_roll(mask)
-            if diff >= 4:
+            if diff >= 4 and _optimal_solver() is not None:
+                best_cat = _optimal_solver().best_category(p['dice'], p['scorecard'])
+            elif diff >= 4:
                 best_cat = _expert_best_category_v2(p['dice'], remaining, p['scorecard'])
             else:
                 best_cat = _bot_choose_category(p['dice'], remaining, p['scorecard'])
@@ -899,51 +932,13 @@ class PokerDiceGame(BaseGame):
             return _bot_keep_simple(dice)
         elif diff == 3:
             return _bot_best_keep(dice, rolls_left, remaining)
+        elif _optimal_solver() is not None:
+            return _optimal_solver().best_keep_mask(dice, rolls_left, scorecard)
         else:
             if os.environ.get('PD_USE_OLD_EXACT') == '1':
                 return _expert_best_keep(dice, rolls_left, remaining, scorecard)
             else:
                 return _expert_best_keep_mc(dice, rolls_left, remaining, scorecard)
-
-    def commit_driven_bot_turn(self, roll_history: List[Dict],
-                               final_dice: List[int]) -> Optional[Dict]:
-        """Score and commit a bot turn whose rolls were driven client-side.
-
-        The client calls get_keep_decision between each roll and generates
-        the dice itself; this method just picks the best category, records
-        the score, stores the history for replay, and advances the turn.
-        """
-        p = self.players[2]
-        if p['scored']:
-            self._reset_player(2)
-            p = self.players[2]
-
-        remaining = _remaining_categories(p['scorecard'])
-        if not remaining:
-            return None
-
-        p['dice'] = list(final_dice)
-        p['rolls'] = 0
-        p['dice_history'] = [entry['dice'] for entry in roll_history]
-        p['roll_history'] = list(roll_history)
-
-        diff = self.difficulty
-        if diff >= 4:
-            best_cat = _expert_best_category_v2(p['dice'], remaining,
-                                                p['scorecard'])
-        else:
-            best_cat = _bot_choose_category(p['dice'], remaining,
-                                            p['scorecard'])
-
-        scored_points = score_for_category(p['dice'], best_cat)
-        p['scorecard'][best_cat] = scored_points
-        p['hand'] = evaluate(p['dice'])
-        p['last_scored_category'] = best_cat
-        p['last_scored_score'] = scored_points
-        p['scored'] = True
-
-        self._advance_turn(2)
-        return self.get_state(1)
 
     def commit_bot_play(self, p: Dict[str, Any]) -> None:
         """Write a computed working copy back and advance the turn. Cheap --

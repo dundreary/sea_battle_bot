@@ -116,7 +116,7 @@ async function bgRefreshState(){
  if(!bgCode)return;
  const st=res.state;
  if(st.messages && st.messages.length){ showIncomingMessages(st.messages); st.messages=[]; }
- const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_seq, st.rematch]);
+ const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_seq, st.rematch, st.my_roll, st.opp_roll]);
  if(sig===_lastBGSig) return;
  _lastBGSig = sig;
  bgShowGame(res.state);

@@ -249,5 +249,27 @@ def main():
     print("=" * 70)
 
 
+import unittest
+
+
+class PokerDiceScoringTests(unittest.TestCase):
+    """Run the script checks under unittest/pytest discovery too."""
+
+    def test_score_tables(self):
+        test_score_tables()
+
+    def test_bot_choose_category(self):
+        test_bot_choose_category()
+
+    def test_expert_best_category_v2(self):
+        test_expert_best_category_v2()
+
+    def test_keep_candidates(self):
+        test_keep_candidates()
+
+    def test_full_house_specific(self):
+        test_full_house_specific()
+
+
 if __name__ == "__main__":
     main()

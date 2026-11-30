@@ -149,7 +149,7 @@ async function pdRefreshState(){
  if(!pdCode)return;
  const st=res.state;
  if(st.messages && st.messages.length){ showIncomingMessages(st.messages); st.messages=[]; }
- const sig = JSON.stringify([st.phase, st.dice, st.my_turn, st.rolls_left, st.scored, st.scorecard_all, st.opponent_scorecard_all, st.categories_left, st.turn, st.solo, st.opponent_joined]);
+ const sig = JSON.stringify([st.phase, st.dice, st.my_turn, st.rolls_left, st.scored, st.scorecard_all, st.opponent_scorecard_all, st.categories_left, st.turn, st.solo, st.opponent_joined, st.my_roll, st.opp_roll]);
  if(sig===_lastPDSig) return;
  _lastPDSig = sig;
  // Replay the opponent's throws live in the shared dice tray the moment their
@@ -358,8 +358,13 @@ function pdRenderDice(st){
  // Multiplayer: the opponent's current dice are live, show them.
  const label = document.createElement('div');
  label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--accent-primary);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
- if(st.opponent_hand_name){
- label.textContent = `${t('pdOppHand')}: ${pdHandName(st.opponent_hand_name)} (${diceTotal(dice)} ${t('pdPts')})`;
+ if(st.opponent_scored && st.opponent_scored_category){
+ // After scoring: the category the opponent chose and the points it gave.
+ label.textContent = `${t('pdOppHand')}: ${catName(st.opponent_scored_category)} (${st.opponent_scored_points} ${t('pdPts')})`;
+ } else if(st.opponent_hand_name){
+ // Live dice: the combination's own value (full house 25, not the dice sum).
+ const pts = st.opponent_hand_score ?? diceTotal(dice);
+ label.textContent = `${t('pdOppHand')}: ${pdHandName(st.opponent_hand_name)} (${pts} ${t('pdPts')})`;
  } else {
  label.textContent = t('pdOppHand');
  }
