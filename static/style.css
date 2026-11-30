@@ -820,3 +820,8 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 #dkHand .dk-card .dk-rank-chip{width:18px;height:18px;font-size:13px}
 #dkHand .dk-card .dk-suit{font-size:22px}
 #dkActions{margin:6px auto 0;gap:6px;flex-wrap:wrap}
+/* Placeholder dice while the server picks the bot's moves: faces tumble, no number is shown. */
+.bg-die.waiting .pd-faces{animation:pdFaceCycle .6s steps(6) infinite}
+@media (prefers-reduced-motion:reduce){.bg-die.waiting .pd-faces{animation:none!important}}
+/* Where the opponent's checker came from: dotted gold marker on the point it left. */
+.bg-point.bg-last-from{outline:2px dotted rgba(255,215,0,.75);outline-offset:-2px;border-radius:6px}

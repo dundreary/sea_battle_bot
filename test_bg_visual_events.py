@@ -28,6 +28,6 @@ class VisualEvents(unittest.TestCase):
   for _ in range(20):g._record_visual_event('roll')
   st=g.get_state(2)
   self.assertEqual(st['visual_seq'],20)
-  self.assertEqual([e['id'] for e in st['visual_events']],[17,18,19,20])
+  self.assertEqual([e['id'] for e in st['visual_events']],[15,16,17,18,19,20])
   self.assertEqual(len(g.to_dict()['visual_events']),20)
 if __name__=='__main__':unittest.main()

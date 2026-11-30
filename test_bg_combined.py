@@ -47,6 +47,33 @@ class UndoMove(unittest.TestCase):
   self.assertFalse(g.get_state(1)['can_undo_move'])
   self.assertIsNone(g.undo_move(1))
 
+class UndoSeveralMoves(unittest.TestCase):
+ def test_undo_steps_back_one_move_at_a_time(self):
+  g=BackgammonGame('UNDO04',1,2)
+  g.board=[0]*24; g.head_black=0; g.board[10]=1; g.turn=WHITE; g.dice=[4,4,4,4]; g.used_dice=0
+  start=list(g.board)
+  self.assertIsNotNone(g.move(1,10,14)); after1=list(g.board)
+  self.assertIsNotNone(g.move(1,14,18)); after2=list(g.board)
+  self.assertIsNotNone(g.move(1,18,22)); after3=list(g.board)
+  self.assertEqual(g.get_state(1)['undo_depth'],3)
+  g.undo_move(1); self.assertEqual(g.board,after2); self.assertEqual(g.used_dice,2)
+  self.assertEqual(g.get_state(1)['undo_depth'],2)
+  g.undo_move(1); self.assertEqual(g.board,after1)
+  self.assertTrue(g.get_state(1)['can_undo_move'])
+  # A new move after undoing starts a fresh chain from the restored board.
+  self.assertIsNotNone(g.move(1,14,18)); self.assertEqual(g.get_state(1)['undo_depth'],2)
+  g.undo_move(1); g.undo_move(1)
+  self.assertEqual(g.board,start); self.assertEqual(g.used_dice,0)
+  self.assertFalse(g.get_state(1)['can_undo_move']); self.assertIsNone(g.undo_move(1))
+ def test_chain_survives_persistence(self):
+  g=BackgammonGame('UNDO05',1,2)
+  g.board=[0]*24; g.head_black=0; g.board[10]=1; g.turn=WHITE; g.dice=[4,4,4,4]; g.used_dice=0
+  start=list(g.board)
+  g.move(1,10,14); g.move(1,14,18)
+  r=BackgammonGame.from_dict(g.to_dict())
+  r.undo_move(1); r.undo_move(1)
+  self.assertEqual(r.board,start)
+
 class UndoAfterTurnSwitch(unittest.TestCase):
  def test_undo_is_cleared_when_turn_changes(self):
   g=BackgammonGame('UNDO03',1,2)

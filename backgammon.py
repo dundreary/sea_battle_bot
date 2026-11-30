@@ -576,7 +576,21 @@ class BackgammonGame(BaseGame):
         self.undo_snapshot = None
         self.undo_uid = None
         self.undo_expected = None
+        prev = snap.get('prev')
+        if isinstance(prev, dict):
+            # The board is now exactly where the previous step expects it.
+            self.undo_snapshot = prev
+            self.undo_uid = uid
+            self.undo_expected = self._undo_fingerprint()
         return self.get_state(uid)
+
+    def _undo_depth(self) -> int:
+        depth = 0
+        snap = self.undo_snapshot
+        while isinstance(snap, dict):
+            depth += 1
+            snap = snap.get('prev')
+        return depth
 
     def undo_first_roll(self, uid: int) -> Optional[Dict]:
         """Disabled: the opening roll is final.
@@ -777,7 +791,16 @@ class BackgammonGame(BaseGame):
         if not self.dice:
             return None
 
+        # Keep the previous undo step as a chain, so several moves of one roll
+        # can be undone one by one. Only a still-valid step is chained.
+        prev = None
+        if (self.undo_snapshot is not None and self.undo_uid == uid
+                and self.undo_expected is not None
+                and self._undo_fingerprint() == self.undo_expected):
+            prev = self.undo_snapshot
         before = self._snapshot_move()
+        if prev is not None:
+            before['prev'] = prev
         self._skip_blocked_dice()
         if self.used_dice >= len(self.dice):
             self._finish_turn(run_bot=False)
@@ -1031,14 +1054,16 @@ class BackgammonGame(BaseGame):
             'last_move': list(self.last_move) if self.last_move else None,
             'last_roll': list(self.last_roll),
             'last_roller': self.last_roller,
-            # The client replays at most four recent opponent events. Keep the
-            # full bounded history on the server for persistence, but avoid
-            # resending and JSON-stringifying all 32 snapshots on every poll.
-            'visual_events': list(self.visual_events[-4:]),
+            # The client replays at most six recent opponent events (a roll plus
+            # four moves on doubles, with one spare). Keep the full bounded
+            # history on the server for persistence, but avoid resending and
+            # JSON-stringifying all 32 snapshots on every poll.
+            'visual_events': list(self.visual_events[-6:]),
             'visual_seq': self.visual_seq,
             'can_undo_first_roll': False,
             'can_undo_move': bool(self.undo_snapshot and self.undo_uid == uid
                                   and self.phase == 'playing'),
+            'undo_depth': (self._undo_depth() if self.undo_uid == uid and self.phase == 'playing' else 0),
             'legal_moves': [[list(m) for m in [[f, t]]] for f, t in moves_for_current],
             'my_roll': self.first_roll.get(self.player_num(uid)),
             'opp_roll': (self.first_roll.get(3 - self.player_num(uid))
