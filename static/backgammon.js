@@ -214,6 +214,7 @@ async function bgShowGame(st, keepSelection=false){
  }
 
  closeFirstRollPopup();
+ if(bgMustEnterFromBar(st)) bgSelectBarEntry(st);
  bgRenderBoard(st);
  if(st.phase==='finished'){
  stopGamePoll('backgammon');
@@ -434,6 +435,7 @@ function bgRenderBoard(st){
  cont.append(wrap);
  cont.onclick=()=>{
  if(bgSelected!==null){
+ if(bgMustEnterFromBar(bgState)) return;
  bgSelected=null;
  bgMoveTargets=[];
  bgUpdateSelectionVisuals(bgState);
@@ -441,6 +443,24 @@ function bgRenderBoard(st){
  }
  };
  bgUpdateSelectionVisuals(st);
+}
+
+function bgMustEnterFromBar(st=bgState){
+ if(!st || !st.my_turn || st.phase!=='playing') return false;
+ const ownBar=(st.bar||[])[st.my_color===1?0:1]||0;
+ return ownBar>0 && (st.legal_moves||[]).some(seq=>seq.some(move=>move[0]===-1));
+}
+
+function bgSelectBarEntry(st=bgState){
+ if(!bgMustEnterFromBar(st)) return false;
+ bgSelected=-1;
+ bgMoveTargets=[];
+ for(const seq of st.legal_moves||[]){
+  for(const move of seq){
+   if(move[0]===-1 && !bgMoveTargets.includes(move[1])) bgMoveTargets.push(move[1]);
+  }
+ }
+ return bgMoveTargets.length>0;
 }
 
 function bgUpdateSelectionVisuals(st=bgState){
@@ -546,6 +566,7 @@ async function bgDoRoll(){
 
 async function bgSelectSource(idx){
  if(bgSelected===idx){
+ if(idx===-1 && bgMustEnterFromBar(bgState)) return;
  bgSelected=null;
  bgMoveTargets=[];
  bgUpdateSelectionVisuals(bgState);

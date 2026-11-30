@@ -321,6 +321,7 @@ function pdRenderDice(st){
  for(let i=0;i<5;i++){
  const die=document.createElement('div');
  die.className='pd-dot-die';
+ if(showOpp) die.classList.add('opponent-result');
  if(showOpp) die.style.cursor='default';
  const val = showDice[i] || 0;
  die.innerHTML = pdDieInner();

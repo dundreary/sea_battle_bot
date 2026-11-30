@@ -1564,6 +1564,14 @@ _bg_selection_render = _bg[_bg.index('function bgUpdateSelectionVisuals'): _bg.i
 check('st.legal_moves?.some(seq=>seq.some(m=>m[0]===idx))' in _bg_board_render
       and 'legal.some(seq=>seq.some(m=>m[0]===idx))' in _bg_selection_render,
       "backgammon source selection checks moves inside legal move sequences")
+_bg_show_game = _bg_js[_bg_js.index('async function bgShowGame'): _bg_js.index('function bgRenderBoard')]
+_bg_bar_select = _bg_js[_bg_js.index('function bgMustEnterFromBar'): _bg_js.index('function bgUpdateSelectionVisuals')]
+check('if(bgMustEnterFromBar(st)) bgSelectBarEntry(st);' in _bg_show_game
+      and "const ownBar=(st.bar||[])[st.my_color===1?0:1]||0;" in _bg_bar_select
+      and "bgSelected=-1;" in _bg_bar_select and "move[0]===-1" in _bg_bar_select
+      and 'if(bgMustEnterFromBar(bgState)) return;' in _bg_board_render
+      and 'if(idx===-1 && bgMustEnterFromBar(bgState)) return;' in _bg_js,
+      "backgammon automatically selects and keeps mandatory bar entry selected")
 check('cont.append(wrap);' in _bg_js and 'bg-player-row' not in _bg_js
       and 'st.last_roll.slice' not in _bg_js
       and '.bg-center-dice{display:flex;flex-wrap:nowrap;gap:7px' in css_content
@@ -1673,6 +1681,9 @@ check("label.textContent = labelText" in _pd_dice
       and "pdYourHand" in _pd_dice and "pdOppHand" in _pd_dice
       and "opponent-turn" not in _pd_dice and "label.textContent = isFirst" in _pd_anim,
       "poker dice keeps turn captions and reroll counts without opponent outline")
+check("if(showOpp) die.classList.add('opponent-result');" in _pd_dice
+      and '.pd-dot-die.opponent-result{outline:3px solid #d4ae50' in css_content,
+      "poker dice highlights the opponent's completed dice result")
 check("await _aiDelay(220)" in _pd_anim and "await _aiDelay(280)" in _pd_anim
       and "await _aiDelay(600)" in _pd_anim,
       "poker dice bot pauses between decisions and rerolls")
@@ -1691,13 +1702,22 @@ check('id="dkStats"' in _durak_html and '#dkTable{height:150px' in css_content
       and '#dkHand{height:64px' in css_content,
       "Durak v2 uses fixed 150px table, 64px hand and always-visible stats")
 _durak_js = open("static/durak.js").read()
-check('dk-rank-chip' in _durak_js and 'dk-card-back' in _durak_js
+check('dk-rank-chip' in _durak_js and 'dk-opponent-back' in _durak_js
       and '.dk-card .dk-rank-chip{' in css_content
       and '.dk-card{flex:0 0 auto;width:52px;height:76px;border:1px solid #c8a24a;border-radius:7px;background:#f8f1de' in css_content
       and 'background:#c8a24a22;padding:1px 2px' in css_content
       and 'background:radial-gradient(circle at 40% 30%,#1d6a50,#0e3f31)' in css_content
       and 'border:2px dashed #c8a24a' in css_content
-      and '#dkTable{height:150px;min-height:150px;max-height:150px;width:100%;display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:10px;overflow-x:auto;overflow-y:hidden;margin:0 0 8px;padding:8px;border:2px solid var(--border-color);border-radius:10px;background:var(--bg-board)}' in css_content,
+      and '#dkTable{height:150px;min-height:150px;max-height:150px;box-sizing:border-box;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:center;gap:8px;overflow:hidden;margin:0 auto;padding:8px;border:2px solid #a98b4a;border-radius:10px;background:#1a4f3a}' in css_content
+      and '#dkArea.dk-wide-flat-table' in css_content and 'background:#123c2d' in css_content
+      and 'dk-opponent-count' in _durak_js and 'dk-opponent-backs' in _durak_js
+      and 'Array.from({length:Math.min(opponentCount,6)}' in _durak_js
+      and 'dk-phase-chip' in _durak_js
+      and '#dkInfo{display:flex;justify-content:space-between' in css_content
+      and '.dk-opponent-back{position:relative;flex:0 0 20px;width:20px;height:28px' in css_content
+      and '#dkTable .dk-pair{flex:0 0 auto;display:flex;align-items:center;gap:4px' in css_content
+      and "insertBefore($('dkTable'),$('dkHint'))" in _durak_js
+      and '#dkHand{height:64px;min-height:64px;max-height:64px;display:flex;flex-wrap:nowrap;gap:4px;align-items:center;overflow:hidden;padding:2px;margin:0 auto}' in css_content,
       "Durak cards use cream chip-index faces and a green/gold deck back")
 check('.bg-checker.white{background:#f4ead2;border:3px solid #c8a24a;box-shadow:inset 0 0 0 2px #fff8,inset 0 0 0 5px #c8a24a55,0 2px 3px #0008}' in css_content
       and '.bg-checker.black{background:#2b2f2d;border:3px solid #b0402f;box-shadow:inset 0 0 0 2px #ffffff18,inset 0 0 0 5px #b0402f66,0 2px 3px #0008}' in css_content
