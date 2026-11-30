@@ -1883,6 +1883,8 @@ def _handle_bg_new_solo(data, uid, code):
 
 def _do_bg_new_solo(data, uid):
     difficulty = data.get("difficulty", DEFAULT_DIFFICULTY)
+    if type(difficulty) is not int or difficulty not in (1, 2, 3, 4):
+        return {"error": "invalid_difficulty"}
     variant = data.get("variant", "short")
     c = generate_unique_code(BGGame.generate_code, bg_games)
     game = BGGame(c, uid, solo=True, difficulty=difficulty, variant=variant)
@@ -2002,6 +2004,33 @@ def _handle_bg_undo_move(data, uid, code):
     return {"ok": True, "state": state}
 
 
+def _handle_bg_rematch(data, uid, code):
+    """Replay on the same code with the same opponent.
+
+    Solo restarts at once. In a game with a friend both players must opt in;
+    the first vote is recorded and the opponent is told.
+    """
+    game, err = _get_game(bg_games, code, uid)
+    if err:
+        return err
+    if game.phase != "finished":
+        return {"ok": False, "error": "not_finished"}
+    restarted = game.request_rematch(uid)
+    if restarted is None:
+        return {"error": "invalid_rematch"}
+    _mark_active(game, uid)
+    if game.solo:
+        pending = []
+    elif restarted:
+        pending = _notify_opponent(
+            game, uid, "🎲 Реванш в Нардах начался! Бросьте кубик.", "bg_rematch_start", force=True)
+    else:
+        pending = _notify_opponent(
+            game, uid, "🎲 Соперник хочет реванш в Нардах!", "bg_rematch", force=True)
+    save()
+    return {"ok": True, "restarted": bool(restarted), "state": game.get_state(uid)}, pending
+
+
 def _handle_bg_state(data, uid, code):
     return _state_game(bg_games, code, uid, lambda g, u: g.get_state(u))
 
@@ -2054,21 +2083,64 @@ def _handle_bg_move(data, uid, code):
 
 def _handle_bg_bot_turn(data, uid, code):
     """Run the AI's backgammon turn as its own step, separate from the
-    request that confirmed the human player's move. Lets the client render
-    the player's own move immediately, then fetch the AI's turn right after."""
-    game, err = _get_game(bg_games, code, uid)
-    if err:
-        return err
-    if game.player_color(uid) != 1:
-        return {"error": "not_in_game"}
-    st = game.bot_turn()
-    if st is None:
-        st = game.get_state(uid)
-    _mark_active(game, uid)
-    if game.phase == 'finished':
-        _record_match_stats("backgammon", game)
-    save()
-    return {"ok": True, "state": st}
+    request that confirmed the human player's move.
+
+    The Expert search can take a couple of seconds, so it runs on a private
+    copy of the game WITHOUT the global state lock (same pattern as the
+    checkers and poker-dice bots); the lock is only held to roll the dice and
+    to commit the chosen moves.
+    """
+    with _state_lock:
+        game, err = _get_game(bg_games, code, uid)
+        if err:
+            return err
+        if game.player_color(uid) != 1:
+            return {"error": "not_in_game"}
+        can_play = game.solo and game.phase == 'playing' and game.turn == -1
+        if can_play and getattr(game, '_bg_bot_turn_inflight', False):
+            return {"ok": True, "state": game.get_state(uid), "bot_pending": True}
+        working = None
+        if can_play:
+            game._bg_bot_turn_inflight = True
+            game.bot_prepare()
+            working = BGGame.from_dict(game.to_dict())
+            token = (game.visual_seq, game.used_dice, tuple(game.dice))
+
+    try:
+        plan = working.bot_plan() if working is not None else None
+
+        with _state_lock:
+            current = bg_games.get(code)
+            if current is None:
+                return {"ok": True, "state": None}
+            was_finished = current.phase == 'finished'
+            if (working is not None and current is game and current.solo
+                    and current.phase == 'playing' and current.turn == -1
+                    and token == (current.visual_seq, current.used_dice, tuple(current.dice))):
+                current.bot_commit(plan or [])
+                for _ in range(6):
+                    if current.used_dice >= len(current.dice):
+                        break
+                    more = current.bot_plan()
+                    if not more:
+                        break
+                    before = current.used_dice
+                    current.bot_commit(more)
+                    if current.used_dice == before:
+                        break
+                current.bot_finish_turn()
+            st = current.get_state(uid)
+            _mark_active(current, uid)
+            # Record the result only on the transition into 'finished';
+            # repeated calls on a finished game must not count it again.
+            if current.phase == 'finished' and not was_finished:
+                _record_match_stats("backgammon", current)
+            save()
+            return {"ok": True, "state": st}
+    finally:
+        with _state_lock:
+            if 'game' in locals() and bg_games.get(code) is game:
+                game._bg_bot_turn_inflight = False
 
 def _handle_bg_surrender(data, uid, code):
     game, err = _get_game(bg_games, code, uid)
@@ -2429,6 +2501,7 @@ _HANDLERS = {
     "/api/bg_undo_first_roll": _handle_bg_undo_first_roll,
     "/api/bg_undo_move": _handle_bg_undo_move,
     "/api/bg_state": _handle_bg_state,
+    "/api/bg_rematch": _handle_bg_rematch,
     "/api/bg_roll": _handle_bg_roll,
     "/api/bg_move": _handle_bg_move,
     "/api/bg_bot_turn": _handle_bg_bot_turn,
@@ -2456,7 +2529,7 @@ NOTIFY_PATHS = {
     "/api/pd_join", "/api/pd_roll_first", "/api/pd_score", "/api/pd_surrender",
     "/api/checkers_join", "/api/checkers_roll_first", "/api/checkers_move", "/api/checkers_surrender",
     "/api/bg_join", "/api/bg_roll_first", "/api/bg_reroll_first", "/api/bg_move",
-    "/api/bg_surrender", "/api/bg_undo_first_roll",
+    "/api/bg_surrender", "/api/bg_undo_first_roll", "/api/bg_rematch",
     "/api/durak_join", "/api/durak_attack", "/api/durak_defend",
     "/api/durak_take", "/api/durak_end_attack", "/api/durak_bot_turn",
     "/api/durak_surrender",
@@ -2476,7 +2549,8 @@ NOTIFY_PATHS = {
 # game), so it's split out from the plain default-locked set below rather
 # than reusing NOTIFY_PATHS, which always wraps the whole call in the lock.
 UNLOCKED_NOTIFY_PATHS = {"/api/checkers_bot_turn"}
-UNLOCKED_PATHS = {"/api/checkers_hint", "/api/pd_bot_turn", "/api/pd_bot_keep", "/api/pd_bot_score"}
+UNLOCKED_PATHS = {"/api/checkers_hint", "/api/pd_bot_turn", "/api/pd_bot_keep", "/api/pd_bot_score",
+                  "/api/bg_bot_turn"}
 
 # Handlers on these paths can end a strip game and must deliver the loser's
 # pre-committed stake photo to the winner before the game is evicted. They

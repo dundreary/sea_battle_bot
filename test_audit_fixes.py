@@ -126,10 +126,10 @@ class AuditFixTests(unittest.TestCase):
         game.used_dice = 0
         game.head_moves = 0
         paths = game._compute_turn_paths()
-        self.assertEqual(len(paths), 38328)
+        self.assertEqual(len(paths), 34531)
         self.assertTrue(all(len(path) == 4 for path in paths))
         self.assertEqual(hashlib.sha256(repr(paths).encode()).hexdigest(),
-                         'c1e7a3eefea16d8c8d352fc2f802e6625b2a3b1bb08977dcf5f5ddadb0e7fe62')
+                         '6e5f536f7adf5ac65850841db793cec67a7632734962fdac33a20d23d6e196ea')
 
     def test_checkers_opponent_state_does_not_generate_hidden_moves(self):
         from checkers import CheckersGame
@@ -1358,19 +1358,6 @@ else:
         self.assertEqual(get_state.call_count, 1)
         self.assertIs(result['state'], result['player_state'])
 
-    def test_backgammon_expert_lookahead_excludes_candidate_die(self):
-        import backgammon
-        game = BackgammonGame('BGEXPERTDIE', 11, 22, solo=True, difficulty=4)
-        game.dice = [6, 1]
-        game.used_dice = 0
-        with patch.object(backgammon, 'legal_moves_for_die', return_value=[(0, 1)]), \
-                patch.object(backgammon, 'apply_move', return_value=0), \
-                patch.object(backgammon, '_score_sequence', return_value=0) as score, \
-                patch.object(backgammon, '_expert_board_score', return_value=0), \
-                patch.object(backgammon, 'evaluate_move', return_value=0):
-            self.assertEqual(game._choose_expert_move(1), (0, 1))
-        self.assertEqual(score.call_args.args[-1], [6])
-
     def test_checkers_fast_move_existence_matches_full_generator(self):
         import random
         from checkers import (EMPTY, WHITE, BLACK, WHITE_KING, BLACK_KING,
@@ -1652,32 +1639,32 @@ else:
                 self.assertEqual(game.dice, [game.first_roll[1], game.first_roll[2]])
                 self.assertEqual(game.last_roll, game.dice)
 
-    def test_long2_bar_entry_cannot_complete_six_point_block(self):
+    def test_long2_bar_entry_onto_existing_block_forms_no_new_block(self):
         from backgammon import legal_moves_for_die, BLACK
         board = [0] * 24
-        # The entry point already contains one checker; entering from the bar
-        # would make it a closed point and complete the six-point block.
+        # Point 18 is already occupied, so the six-point block exists before
+        # the entry and the entering checker does not create a new one.
         board[18] = -1
-        for point in range(19, 24):
-            board[point] = -2
-        self.assertNotIn((-1, 18), legal_moves_for_die(
-            board, 0, [0, 1], [0, 0], BLACK, 6, 'long2'))
-
-    def test_long2_bar_entry_single_does_not_complete_a_six_point_block(self):
-        from backgammon import legal_moves_for_die, BLACK
-        board = [0] * 24
         for point in range(19, 24):
             board[point] = -2
         self.assertIn((-1, 18), legal_moves_for_die(
             board, 0, [0, 1], [0, 0], BLACK, 6, 'long2'))
 
-    def test_long2_singletons_do_not_complete_a_six_point_block(self):
+    def test_long2_bar_entry_single_completes_a_six_point_block(self):
+        from backgammon import legal_moves_for_die, BLACK
+        board = [0] * 24
+        for point in range(19, 24):
+            board[point] = -2
+        self.assertNotIn((-1, 18), legal_moves_for_die(
+            board, 0, [0, 1], [0, 0], BLACK, 6, 'long2'))
+
+    def test_long2_singletons_complete_a_six_point_block(self):
         from backgammon import legal_moves_for_die, BLACK
         board = [0] * 24
         board[19] = -2
         for point in range(20, 24):
             board[point] = -1
-        self.assertIn((19, 18), legal_moves_for_die(
+        self.assertNotIn((19, 18), legal_moves_for_die(
             board, 0, [0, 0], [0, 0], BLACK, 1, 'long2'))
 
     def test_long2_bar_checker_must_enter_before_board_moves(self):
@@ -1687,7 +1674,7 @@ else:
         moves = legal_moves_for_die(board, 0, [0, 1], [0, 0], BLACK, 1, 'long2')
         self.assertEqual(moves, [(-1, 23)])
 
-    def test_long2_single_checkers_do_not_form_a_six_point_block(self):
+    def test_long2_existing_block_may_shift_without_forming_a_new_one(self):
         from backgammon import legal_moves_for_die, BLACK
         board = [0] * 24
         for point in range(14, 21):

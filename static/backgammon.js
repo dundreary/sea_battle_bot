@@ -114,7 +114,7 @@ async function bgRefreshState(){
  if(!bgCode)return;
  const st=res.state;
  if(st.messages && st.messages.length){ showIncomingMessages(st.messages); st.messages=[]; }
- const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_seq]);
+ const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_seq, st.rematch]);
  if(sig===_lastBGSig) return;
  _lastBGSig = sig;
  bgShowGame(res.state);
@@ -218,17 +218,26 @@ async function bgShowGame(st, keepSelection=false){
  if(bgMustEnterFromBar(st)) bgSelectBarEntry(st);
  bgRenderBoard(st);
  if(st.phase==='finished'){
+ if(!st.solo && st.rematch && st.rematch.me){
+ // Rematch requested: keep polling until the friend agrees.
+ setStatus(t('rematchWait'),'battle');
+ const wait=$('bgActions');
+ wait.className='btn-col';
+ wait.innerHTML=`<button class="btn outline" onclick="leaveBgGame()">${t('close')}</button>`;
+ return;
+ }
  stopGamePoll('backgammon');
  localStorage.removeItem('bg_game');
  const won = st.winner === st.you;
  const icon=won?'':'';
  const title=won?t('bgWin'):t('bgLose');
- const desc=t('backgammon');
- showResult(icon,title,desc,false,'bgStartSolo()',t('bgPlayAgain'),won?'win':'lose');
+ const winKey={gammon:'bgGammon',backgammon:'bgBackgammon',mars:'bgMars'}[st.win_type];
+ const desc=(won&&winKey)?t(winKey):t('backgammon');
+ showResult(icon,title,desc,false,'bgRematch()',t('bgPlayAgain'),won?'win':'lose');
  const el=$('bgActions');
  el.className='btn-col';
  el.innerHTML=`
- <button class="btn success" onclick="bgStartSolo()">${t('bgPlayAgain')}</button>
+ <button class="btn success" onclick="bgRematch()">${t('bgPlayAgain')}</button>
  <button class="btn outline" onclick="showBackgammon()">${t('close')}</button>
  `;
  return;
@@ -599,6 +608,23 @@ async function bgDoMove(from,to){
  // after this paints, instead of being computed synchronously here.
  bgShowGame(res.state);
  if(res.needs_bot_turn) await bgRunBotTurn();
+}
+
+// "Play again": same code, same opponent. Solo restarts at once with the same
+// variant and difficulty; with a friend both players must agree.
+async function bgRematch(){
+ if(!bgCode) return;
+ const ov=document.querySelector('.overlay'); if(ov) ov.remove();
+ const res=await api('/api/bg_rematch',{uid:getUid(),code:bgCode});
+ if(res===null){ showRetry(t('error'), ()=>bgRematch()); return; }
+ if(!res.ok){ setStatus(apiErrorMessage(res.error)); return; }
+ localStorage.setItem('bg_game',bgCode);
+ _rollAckShown[bgCode]=false;
+ _lastBGSig=null;
+ _bgLastDiceSig='';
+ _bgBotOpening=false;
+ if(!res.state.solo) startGamePoll('backgammon', bgCode, bgRefreshState);
+ bgShowGame(res.state);
 }
 
 async function bgRunBotTurn(){

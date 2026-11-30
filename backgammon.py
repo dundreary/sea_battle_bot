@@ -13,10 +13,13 @@ HEAD = 23  # the "голова" (starting point) for long narde; both colors may
 
 # Short narde = standard/western backgammon starting position.
 INITIAL_BOARD_SHORT: List[int] = [
-    -2, 0, 0, 0, 0, 5,
-    0, 3, 0, 0, 0, -5,
-    5, 0, 0, 0, -3, 0,
-    0, 0, 0, -5, 0, 2,
+    # White moves toward higher indexes (home 18..23), black toward lower
+    # (home 0..5). Each side: 2 on its 24-point, 5 on the 13-point, 3 on the
+    # 8-point and 5 on the 6-point (167 pips each).
+    2, 0, 0, 0, 0, -5,
+    0, -3, 0, 0, 0, 5,
+    -5, 0, 0, 0, 3, 0,
+    5, 0, 0, 0, 0, -2,
 ]
 
 
@@ -166,9 +169,9 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
     if variant == 'long2':
         opp = opponent(player)
         opp_off = off[0 if opp == WHITE else 1]
-        # A point is a made point only with at least two checkers. Single
-        # checkers remain vulnerable and cannot complete a six-point block.
-        own_mask = sum(1 << p for p, count in enumerate(board) if count * player >= 2)
+        # Long narde has no hitting, so a point held by even one checker is
+        # closed to the opponent and counts toward a six-point block.
+        own_mask = sum(1 << p for p, count in enumerate(board) if count * player > 0)
         opp_mask = sum(1 << p for p, count in enumerate(board) if count * opp > 0)
         block_windows = _long2_block_windows(player)
         def permitted(move):
@@ -176,18 +179,10 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
             if dst < 0:
                 return True
             own_after = own_mask
-            opp_after = opp_mask
-            if src >= 0 and board[src] * player == 2:
+            if src >= 0 and board[src] * player == 1:
                 own_after &= ~(1 << src)
-            if board[dst] * player == 1:
-                # Moving onto a friendly singleton creates a made point.
-                own_after |= 1 << dst
-            elif board[dst] * opp > 0:
-                # long2's compact signed board removes a lone opponent when
-                # the moving checker is added to that point (sum becomes 0).
-                opp_after &= ~(1 << dst)
-            elif board[dst] * player >= 2:
-                own_after |= 1 << dst
+            own_after |= 1 << dst
+            opp_after = opp_mask
             for window_mask, ahead_mask in block_windows:
                 was_blocked = own_mask & window_mask == window_mask
                 if (not was_blocked and own_after & window_mask == window_mask and
@@ -367,42 +362,13 @@ def _pip_count(board: List[int], head_black: int, bar: List[int], off: List[int]
     return pips
 
 
-def _score_sequence(board: List[int], head_black: int, bar: List[int], off: List[int],
-                    player: int, variant: str, dice: List[int]) -> int:
-    """Greedily apply the best per-die move for `player` using evaluate_move
-    and return the resulting board-level expert score.  Used to estimate the
-    opponent's reply in the 2-ply Expert lookahead."""
-    b = board[:]
-    hb = head_black
-    br = bar[:]
-    of = off[:]
-    used = 0
-    while used < len(dice):
-        die_val = dice[used]
-        moves = legal_moves_for_die(b, hb, br, of, player, die_val, variant)
-        if not moves:
-            used += 1
-            continue
-        best = max(moves, key=lambda m: evaluate_move(
-            b, hb, br, of, player, m[0], m[1], variant))
-        hb = apply_move(b, hb, br, of, player, best[0], best[1], variant)
-        used += 1
-    return _expert_board_score(b, hb, br, of, player, variant)
-
-
 class BackgammonGame(BaseGame):
     def __init__(self, code: str, player1_id: int, player2_id: Optional[int] = None,
                  solo: bool = False, difficulty: int = 2, variant: str = 'short'):
         super().__init__(code, player1_id, player2_id, solo, difficulty)
         self.variant = 'long2' if variant in ('long', 'long2') else 'short'
-        if self.variant == 'long2':
-            self.board: List[int] = [0] * POINTS
-            self.board[HEAD] = 15
-            self.board[11] = -15
-            self.head_black: int = 0
-        else:
-            self.board = list(INITIAL_BOARD_SHORT)
-            self.head_black = 0
+        self.board: List[int] = self._start_board()
+        self.head_black: int = 0
         self.bar: List[int] = [0, 0]
         self.off: List[int] = [0, 0]
         self.dice: List[int] = []
@@ -428,6 +394,70 @@ class BackgammonGame(BaseGame):
         self.undo_snapshot: Optional[Dict[str, Any]] = None
         self.undo_uid: Optional[int] = None
         self.undo_expected = None
+        # Votes for a rematch on the same code once the game is finished.
+        self.rematch: Dict[int, bool] = {1: False, 2: False}
+
+    def _start_board(self) -> List[int]:
+        if self.variant == 'long2':
+            board = [0] * POINTS
+            board[HEAD] = 15
+            board[11] = -15
+            return board
+        return list(INITIAL_BOARD_SHORT)
+
+    def request_rematch(self, uid: int) -> Optional[bool]:
+        """Opt in to another game on the same code with the same opponent.
+
+        Returns True when the game restarted (both agreed, or solo), False when
+        only this player's vote is recorded, None when not allowed.
+        """
+        if self.phase != 'finished':
+            return None
+        pnum = self.player_num(uid)
+        if pnum not in (1, 2):
+            return None
+        if self.solo:
+            self.reset_for_rematch()
+            return True
+        self.rematch[pnum] = True
+        if self.rematch[1] and self.rematch[2]:
+            self.reset_for_rematch()
+            return True
+        return False
+
+    def reset_for_rematch(self) -> None:
+        """Start a new game on the same code: same players, variant, difficulty."""
+        self.board = self._start_board()
+        self.head_black = 0
+        self.bar = [0, 0]
+        self.off = [0, 0]
+        self.dice = []
+        self.used_dice = 0
+        self.turn = WHITE
+        self.phase = 'roll'
+        self.winner = None
+        self.finished_at = 0
+        self.last_move = None
+        self.last_roll = []
+        self.last_roller = None
+        self.head_first_roll = True
+        self.head_moves = 0
+        self.opened_players = []
+        self.visual_events = []
+        self.opening_roll_done = False
+        self.first_roll_swapped = False
+        self.opening_moves_made = False
+        self.undo_snapshot = None
+        self.undo_uid = None
+        self.undo_expected = None
+        self.rematch = {1: False, 2: False}
+        self.reset_first_roll()
+        self._turn_paths_cache_key = None
+        # A result notification must never reach a player in the new game.
+        if hasattr(self, 'notification_events'):
+            self.notification_events.clear()
+        if hasattr(self, 'notification_outbox'):
+            self.notification_outbox.clear()
 
     def _record_visual_event(self, kind, move=None):
         self.visual_seq += 1
@@ -549,30 +579,12 @@ class BackgammonGame(BaseGame):
         return self.get_state(uid)
 
     def undo_first_roll(self, uid: int) -> Optional[Dict]:
-        """Roll back the opening dice before the first checker is moved."""
-        if self.player_color(uid) != self.turn or self.phase != 'playing':
-            return None
-        if not self.opening_roll_done or self.opening_moves_made:
-            return None
-        if self.first_roll_swapped:
-            self.player1_id, self.player2_id = self.player2_id, self.player1_id
-            self.first_roll_swapped = False
-        self.reset_first_roll()
-        self.phase = 'roll'
-        self.turn = WHITE
-        self.dice = []
-        self.used_dice = 0
-        self.head_first_roll = True
-        self.head_moves = 0
-        self.last_roll = []
-        self.last_roller = None
-        self.visual_events = []
-        self.undo_snapshot = None
-        self.undo_uid = None
-        self.undo_expected = None
-        self.opening_roll_done = False
-        self.opening_moves_made = False
-        return self.get_state(uid)
+        """Disabled: the opening roll is final.
+
+        Letting the winner discard the roll (which re-throws both dice) allowed
+        re-rolling until a favourable opening came up.
+        """
+        return None
 
     def roll(self, uid: int) -> Optional[Dict]:
         color = self.player_color(uid)
@@ -820,6 +832,11 @@ class BackgammonGame(BaseGame):
         else:
             self._switch_turn()
 
+    def bot_finish_turn(self) -> None:
+        """Close the bot's turn: declare a win or hand the move to the human."""
+        if self.phase == 'playing' and self.turn == BLACK and not self._finalize_if_won():
+            self._switch_turn()
+
     def bot_turn(self) -> Optional[Dict]:
         """Run the AI's full turn (roll + all die moves) as its own step.
 
@@ -857,68 +874,13 @@ class BackgammonGame(BaseGame):
         self.undo_expected = None
         self.turn = opponent(self.turn)
 
-    def _choose_medium_move(self, die_val):
-        """Current 1-ply greedy heuristic (difficulty == 2)."""
-        moves = legal_moves_for_die(self.board, self.head_black, self.bar, self.off,
-                                    BLACK, die_val, self.variant)
-        if not moves:
-            return None
-        scored = [(f, t, evaluate_move(self.board, self.head_black, self.bar, self.off,
-                                       BLACK, f, t, self.variant)) for f, t in moves]
-        scored.sort(key=lambda x: x[2], reverse=True)
-        return scored[0][0], scored[0][1]
-
-    def _choose_expert_move(self, die_val):
-        """Difficulty >= 4: 2-ply lookahead.
-
-        For each legal move, apply it, then let the opponent reply greedily
-        with the remaining dice and score the resulting board with the richer
-        expert heuristic (pips, blots, anchors, primes, racing lead).  Pick the
-        move that maximises our board score after the opponent's best reply.
-        This materially deepens the search beyond the 1-ply greedy heuristic.
-        """
-        moves = legal_moves_for_die(self.board, self.head_black, self.bar, self.off,
-                                    BLACK, die_val, self.variant)
-        if not moves:
-            return None
-        # Remove the die selected for this candidate, not blindly the first
-        # unused die. The second die can be evaluated first when its legal
-        # moves are preferable; its opponent lookahead must still receive the
-        # other die, not a duplicate of the selected value.
-        candidate_index = next(
-            (i for i in range(self.used_dice, len(self.dice))
-             if self.dice[i] == die_val),
-            None,
-        )
-        if candidate_index is None:
-            return None
-        remaining = self.dice[self.used_dice:candidate_index] + self.dice[candidate_index + 1:]
-        best = None
-        best_score = None
-        for f, t in moves:
-            b = self.board[:]
-            br = self.bar[:]
-            of = self.off[:]
-            hb = apply_move(b, self.head_black, br, of, BLACK, f, t, self.variant)
-            # Opponent (white) replies greedily with the remaining dice.
-            opp_score = _score_sequence(b, hb, br, of, WHITE, self.variant, remaining)
-            # Our resulting board score from our own perspective.
-            my_score = _expert_board_score(b, hb, br, of, BLACK, self.variant)
-            # Maximise our position while penalising giving the opponent a good
-            # resulting board (differences in pip race / hits).
-            combined = my_score - opp_score
-            # Tie-break toward the plain move scorer so sensible hits still lead.
-            combined += 0.01 * evaluate_move(self.board, self.head_black, self.bar,
-                                             self.off, BLACK, f, t, self.variant)
-            if best_score is None or combined > best_score:
-                best_score, best = combined, (f, t)
-        return best
-
-    def _bot_play(self):
+    def bot_prepare(self) -> bool:
+        """Roll the bot's dice (unless already rolled) and open its turn."""
         if self.phase != 'playing' or self.turn != BLACK:
-            return
+            return False
         self.undo_snapshot = None
         self.undo_uid = None
+        self.undo_expected = None
         if not self.dice:
             self.dice = roll_dice()
         self.used_dice = 0
@@ -927,37 +889,69 @@ class BackgammonGame(BaseGame):
         self.last_roller = BLACK
         self.last_move = []
         self._record_visual_event('roll')
-        while self.used_dice < len(self.dice):
-            paths = self._turn_paths()
-            if not paths:
+        return True
+
+    def bot_plan(self) -> List[Tuple[int, int]]:
+        """Choose the bot's moves for the rest of its turn without playing them.
+
+        Does not change the game, so it can run on a copy outside the global
+        lock (Expert searches take a couple of seconds).
+        """
+        if self.difficulty >= 4:
+            from bg_ai import choose_moves
+            moves = choose_moves(self)
+            if moves:
+                return moves
+        paths = self._turn_paths()
+        if not paths:
+            return []
+
+        def path_score(path):
+            board = self.board[:]
+            head_black = self.head_black
+            bar = self.bar[:]
+            off = self.off[:]
+            captures = 0
+            positional = 0
+            for _, (src, dst) in path:
+                positional += evaluate_move(board, head_black, bar, off,
+                                           BLACK, src, dst, self.variant)
+                before = bar[0]  # player 1 is WHITE, the bot's opponent
+                head_black = apply_move(board, head_black, bar, off,
+                                        BLACK, src, dst, self.variant)
+                captures += bar[0] - before
+            if self.difficulty >= 4:
+                positional += _expert_board_score(board, head_black, bar, off,
+                                                  BLACK, self.variant) * 0.1
+            return captures * 1000 + positional
+
+        # Difficulty 1 plays a random legal route; higher levels score them.
+        best = (random.choice(paths) if self.difficulty <= 1
+                else max(paths, key=path_score))
+        return [move for _, move in best]
+
+    def bot_commit(self, moves) -> None:
+        """Play planned moves; stops at the first one that is not legal."""
+        if self.last_move is None:
+            self.last_move = []
+        for src, dst in moves:
+            if not self._make_single_move(src, dst):
                 break
+            self.last_move.append((src, dst))
 
-            def path_score(path):
-                board = self.board[:]
-                head_black = self.head_black
-                bar = self.bar[:]
-                off = self.off[:]
-                captures = 0
-                positional = 0
-                for _, (src, dst) in path:
-                    positional += evaluate_move(board, head_black, bar, off,
-                                               BLACK, src, dst, self.variant)
-                    before = bar[0]  # player 1 is WHITE, the bot's opponent
-                    head_black = apply_move(board, head_black, bar, off,
-                                            BLACK, src, dst, self.variant)
-                    captures += bar[0] - before
-                if self.difficulty >= 4:
-                    positional += _expert_board_score(board, head_black, bar, off,
-                                                      BLACK, self.variant) * 0.1
-                return captures * 1000 + positional
-
-            # Evaluate complete legal routes. A greedy per-die choice could
-            # consume the 5 first and miss a blot that is hit by 2 then 5.
-            best_path = max(paths, key=path_score)
-            for _, (src, dst) in best_path:
-                if not self._make_single_move(src, dst):
-                    break
-                self.last_move.append((src, dst))
+    def _bot_play(self):
+        if not self.bot_prepare():
+            return
+        for _ in range(6):
+            if self.used_dice >= len(self.dice):
+                break
+            moves = self.bot_plan()
+            if not moves:
+                break
+            before = self.used_dice
+            self.bot_commit(moves)
+            if self.used_dice == before:
+                break
 
     def pass_turn(self, uid: int) -> Optional[Dict]:
         color = self.player_color(uid)
@@ -980,6 +974,28 @@ class BackgammonGame(BaseGame):
         self.winner = self.player1_id if color == BLACK else (self.player2_id or 0)
         self.phase = 'finished'
         return self.get_state(uid)
+
+    def win_type(self) -> Optional[str]:
+        """Cosmetic size of a finished win: 'gammon', 'backgammon' or 'mars'.
+
+        Only a win by bearing off counts (not surrender), and only when the
+        loser has borne off nothing. It is shown as a congratulation and does
+        not change scoring or statistics.
+        """
+        if self.phase != 'finished' or max(self.off) < 15:
+            return None
+        winner = WHITE if self.off[0] >= 15 else BLACK
+        loser = opponent(winner)
+        loser_idx = 0 if loser == WHITE else 1
+        if self.off[loser_idx] > 0:
+            return None
+        if self.variant != 'short':
+            return 'mars'
+        if self.bar[loser_idx] > 0 or any(
+                self.board[i] * loser > 0 and is_home(i, winner, 'short')
+                for i in range(POINTS)):
+            return 'backgammon'
+        return 'gammon'
 
     def get_state(self, uid: int) -> Dict[str, Any]:
         color = self.player_color(uid)
@@ -1009,6 +1025,9 @@ class BackgammonGame(BaseGame):
             'you': uid,
             'opponent_joined': not self.solo and self.player2_id is not None,
             'winner': self.winner,
+            'win_type': self.win_type(),
+            'rematch': {'me': bool(self.rematch.get(self.player_num(uid))),
+                        'opp': bool(self.rematch.get(3 - self.player_num(uid))) if self.player_num(uid) else False},
             'last_move': list(self.last_move) if self.last_move else None,
             'last_roll': list(self.last_roll),
             'last_roller': self.last_roller,
@@ -1017,8 +1036,7 @@ class BackgammonGame(BaseGame):
             # resending and JSON-stringifying all 32 snapshots on every poll.
             'visual_events': list(self.visual_events[-4:]),
             'visual_seq': self.visual_seq,
-            'can_undo_first_roll': bool(self.opening_roll_done and not self.opening_moves_made
-                                        and self.phase == 'playing' and my_turn),
+            'can_undo_first_roll': False,
             'can_undo_move': bool(self.undo_snapshot and self.undo_uid == uid
                                   and self.phase == 'playing'),
             'legal_moves': [[list(m) for m in [[f, t]]] for f, t in moves_for_current],
@@ -1060,6 +1078,7 @@ class BackgammonGame(BaseGame):
             'head_first_roll': self.head_first_roll,
             'head_moves': self.head_moves,
             'opened_players': self.opened_players,
+            'rematch': {str(k): bool(v) for k, v in self.rematch.items()},
             'created_at': self.created_at,
             'finished_at': self.finished_at,
             'notification_events': list(getattr(self, 'notification_events', set()))[-500:],
@@ -1111,4 +1130,7 @@ class BackgammonGame(BaseGame):
         game.head_first_roll = data.get('head_first_roll', True)
         game.head_moves = data.get('head_moves', 0)
         game.opened_players = data.get('opened_players', [])
+        raw_rematch = data.get('rematch') or {}
+        game.rematch = {1: bool(raw_rematch.get('1', raw_rematch.get(1, False))),
+                        2: bool(raw_rematch.get('2', raw_rematch.get(2, False)))}
         return game
