@@ -6,6 +6,7 @@ let _bgRefreshing=false;
 let _bgLastDiceSig='';
 let _bgEventCode=null, _bgEventCursor=null, _bgPlaying=false, _bgPendingState=null;
 let _bgDieTimers=[];
+let _bgBotRunning=false;
 
 const BG_CHECKER_COLORS = {1:'white',[-1]:'black'};
 
@@ -191,11 +192,11 @@ async function bgShowGame(st, keepSelection=false){
       my_turn:false,legal_moves:[],last_move:event.move?[event.move]:[],last_roller:event.actor,_displayDice:event.dice,
       _animateDice:event.kind==='roll'};
      bgRenderBoard(view);
-     if(event.kind==='roll') _bgLastDiceSig=(event.dice||[]).join(',');
+     if(event.kind==='roll') _bgLastDiceSig=(event.dice||[]).slice().sort((a,b)=>a-b).join(',');
      $('bgActions').innerHTML='';
      setStatus({ru:'Ход соперника…',uk:'Хід суперника…',en:'Opponent’s turn…'}[lang],'');
      // Keep each opponent move on screen long enough to follow the route.
-     await _aiDelay(event.kind==='roll'?450:650);
+     await _aiDelay(event.kind==='roll'?450:500);
     }
    }finally{_bgPlaying=false;}
    if(bgCode!==code){const next=_bgPendingState;_bgPendingState=null;if(next && next.code===bgCode) bgShowGame(next);return;}
@@ -246,191 +247,156 @@ async function bgShowGame(st, keepSelection=false){
  bgRenderActions(st);
 }
 
-function bgRenderBoard(st){
- for(const timer of _bgDieTimers)clearTimeout(timer);
- _bgDieTimers=[];
- const cont=$('bgBoard');
- cont.innerHTML='';
- const board=st.board;
- const bar=st.bar||[0,0];
- const off=st.off||[0,0];
- const flip = st.variant === 'long'? false : (st.my_color === -1);
- const myTurn = st.my_turn;
+// ---- Board rendering ----
+// The board skeleton (24 points, bar column, bar summary) is built once per
+// orientation. Every later render only touches what changed: a point whose
+// checker counts changed, the bar summary when dice/bar/undo changed. Idle
+// renders and selection changes do not rebuild DOM or restart CSS animations.
+let _bgView=null; // state the board was last drawn from; click handlers read it live
+const BG_MAX_VIS=5;
 
- // Cells the AI (solo) just moved from / to, so they can be flashed.
- const aiCells = new Set();
- if(st.last_move){
- for(const lm of st.last_move){
- if(lm[0] >= 0) aiCells.add(lm[0]);
- if(lm[1] >= 0) aiCells.add(lm[1]);
- }
- }
-
- // Build legal moves lookup: from -> Set<to>
- const moveMap = {};
- if(myTurn && st.legal_moves){
- for(const seq of st.legal_moves){
- for(const m of seq){
- const f=m[0], t=m[1];
- if(!moveMap[f]) moveMap[f]=new Set();
- moveMap[f].add(t);
- }
- }
- }
-
- const wrap=document.createElement('div');
- wrap.className='bg-board-h';
-
- const MAX_VIS = 5;
- const makeStack = (count, color, idx, isTop) => {
+function bgMakeStack(count,color,idx,aiMove){
  const stack=document.createElement('div');
  stack.className='bg-stack';
- const vis=Math.min(count, MAX_VIS);
+ const vis=Math.min(count, BG_MAX_VIS);
  for(let j=0;j<vis;j++){
- const ch=document.createElement('div');
- ch.className='bg-checker '+BG_CHECKER_COLORS[color];
- ch.setAttribute('role','img');
- ch.setAttribute('aria-label', color===1?t('bgWhiteChecker'):t('bgBlackChecker'));
- if(bgSelected===idx){ ch.classList.add('bg-selected'); }
- if(aiCells.has(idx)){ ch.classList.add('ai-move'); }
- stack.appendChild(ch);
+  const ch=document.createElement('div');
+  ch.className='bg-checker '+BG_CHECKER_COLORS[color];
+  ch.setAttribute('role','img');
+  ch.setAttribute('aria-label', color===1?t('bgWhiteChecker'):t('bgBlackChecker'));
+  if(bgSelected===idx){ ch.classList.add('bg-selected'); }
+  if(aiMove){ ch.classList.add('ai-move'); }
+  stack.appendChild(ch);
  }
- if(count>MAX_VIS){
- const pill=document.createElement('div');
- pill.className='bg-count '+BG_CHECKER_COLORS[color];
- pill.textContent='+'+(count-MAX_VIS);
- stack.appendChild(pill);
+ if(count>BG_MAX_VIS){
+  const pill=document.createElement('div');
+  pill.className='bg-count '+BG_CHECKER_COLORS[color];
+  pill.textContent='+'+(count-BG_MAX_VIS);
+  stack.appendChild(pill);
  }
  return stack;
- };
+}
 
+function bgBuildBoardSkeleton(cont,flip){
+ const wrap=document.createElement('div');
+ wrap.className='bg-board-h';
+ const points={};
  const renderRow=(start,end)=>{
- const row=document.createElement('div');
- row.className='bg-row';
- const isTop = start>=12;
- let col=0;
- for(let i=start;i!==end;i+=end>start?1:-1){
- const idx=flip?23-i:i;
- const pt=document.createElement('div');
- // Alternate the two classic triangle colours, offset between the top and
- // bottom rows so the points interlock in a zig-zag like a real board.
- const dark = ((col + (isTop?0:1)) % 2) === 1;
- pt.className='bg-point'+(isTop?' top':'')+(dark?' alt':'');
- pt.dataset.bgPoint=String(idx);
- const inner=document.createElement('div');
- inner.className='bg-point-inner';
- const whiteCount = board[idx] > 0 ? board[idx] : 0;
- const blackCount = (st.variant === 'long'&& st.board_version !== 2 && idx === 23)
- ? (st.head_black || 0)
- : (board[idx] < 0 ? -board[idx] : 0);
- const twoColors = whiteCount>0 && blackCount>0;
- if(twoColors){
- // Long narde head: both colours share the point — show two columns.
- inner.classList.add('bg-point-split');
- if(isTop) inner.classList.add('top');
- inner.appendChild(makeStack(whiteCount, 1, idx, isTop));
- inner.appendChild(makeStack(blackCount, -1, idx, isTop));
- } else if(whiteCount>0){
- inner.appendChild(makeStack(whiteCount, 1, idx, isTop));
- } else if(blackCount>0){
- inner.appendChild(makeStack(blackCount, -1, idx, isTop));
- }
- pt.appendChild(inner);
- // Point nodes stay in place while selecting; the delegated point handler
- // reads current selection state and the helper below updates only classes.
- pt.onclick=(e)=>{
- if(!myTurn)return;
- if(bgSelected===idx){e.stopPropagation();bgSelectSource(idx);return;}
- if(bgSelected!==null && bgMoveTargets.includes(idx)){e.stopPropagation();bgDoMove(bgSelected,idx);return;}
- if(bgSelected===null && st.legal_moves?.some(seq=>seq.some(m=>m[0]===idx))){
- e.stopPropagation();bgSelectSource(idx);
- }
+  const row=document.createElement('div');
+  row.className='bg-row';
+  const isTop=start>=12;
+  let col=0;
+  for(let i=start;i!==end;i+=end>start?1:-1){
+   const idx=flip?23-i:i;
+   const pt=document.createElement('div');
+   // Alternate the two classic triangle colours, offset between the top and
+   // bottom rows so the points interlock in a zig-zag like a real board.
+   const dark=((col+(isTop?0:1))%2)===1;
+   pt.className='bg-point'+(isTop?' top':'')+(dark?' alt':'');
+   pt.dataset.bgPoint=String(idx);
+   const inner=document.createElement('div');
+   inner.className='bg-point-inner';
+   pt.appendChild(inner);
+   // Handlers read the live view, so they never go stale between renders.
+   pt.onclick=(e)=>{
+    const v=_bgView;
+    if(!v||!v.my_turn)return;
+    if(bgSelected===idx){e.stopPropagation();bgSelectSource(idx);return;}
+    if(bgSelected!==null && bgMoveTargets.includes(idx)){e.stopPropagation();bgDoMove(bgSelected,idx);return;}
+    if(bgSelected===null && v.legal_moves?.some(seq=>seq.some(m=>m[0]===idx))){
+     e.stopPropagation();bgSelectSource(idx);
+    }
+   };
+   pt.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pt.click();}};
+   points[idx]={pt,inner,isTop,sig:null};
+   row.appendChild(pt);
+   col++;
+  }
+  return row;
  };
- pt.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pt.click();}};
- row.appendChild(pt);
- col++;
- }
- return row;
- };
-
  // Left half: top points 12-17, bottom points 11-6
  const leftHalf=document.createElement('div');
  leftHalf.className='bg-half';
  leftHalf.appendChild(renderRow(12,18));
  leftHalf.appendChild(renderRow(11,5));
-
  // Center bar
  const barCol=document.createElement('div');
  barCol.className='bg-bar-v';
-
  // Right half: top points 18-23, bottom points 5-0
  const rightHalf=document.createElement('div');
  rightHalf.className='bg-half';
  rightHalf.appendChild(renderRow(18,24));
  rightHalf.appendChild(renderRow(5,-1));
-
- // Off (bear-off) column on the right
- const offCol=document.createElement('div');
- offCol.className='bg-off-col';
- if(off[0]>0||off[1]>0){
- offCol.innerHTML=`<div> ${off[0]}</div><div> ${off[1]}</div>`;
- }
- offCol.dataset.bgOff='1';
-
  wrap.appendChild(leftHalf);
  wrap.appendChild(barCol);
  wrap.appendChild(rightHalf);
  const barSummary=document.createElement('div');
- barSummary.className='bg-bar-summary'+(bar[0]||bar[1]?' has-checkers':'');
+ barSummary.className='bg-bar-summary';
+ wrap.appendChild(barSummary);
+ cont.innerHTML='';
+ cont.append(wrap);
+ cont.onclick=()=>{
+  if(bgSelected!==null){
+   if(bgMustEnterFromBar(bgState)) return;
+   bgSelected=null;
+   bgMoveTargets=[];
+   bgUpdateSelectionVisuals(bgState);
+   setStatus({ru:'Нажми на шашку',uk:'Натисни на шашку',en:'Tap a checker to move'}[lang],'battle');
+  }
+ };
+ cont._bg={key:String(flip),wrap,points,barSummary,barSig:null};
+}
+
+function bgFillBarSummary(barSummary,st,moveMap,displayDice,ghost,animate){
+ const bar=st.bar||[0,0];
+ const myTurn=st.my_turn;
+ for(const timer of _bgDieTimers)clearTimeout(timer);
+ _bgDieTimers=[];
+ barSummary.replaceChildren();
  const barLabel={ru:'Бар',uk:'Бар',en:'Bar'}[lang] || 'Bar';
  if(st.variant!=='long'){
- for(const [index,color] of [[1,'black'],[0,'white']]){
- if(!bar[index]) continue;
- const item=document.createElement(bar[index]>0 && myTurn && st.my_color===(index===0?1:-1) && moveMap[-1] ? 'button':'span');
- item.className='bg-bar-item'+(bgSelected===-1 && st.my_color===(index===0?1:-1)?' selected':'');
- item.setAttribute('aria-label',barLabel+': '+bar[index]);
- for(let n=0;n<Math.min(bar[index],5);n++){
-  const chip=document.createElement('span'); chip.className='bg-bar-chip '+color; item.appendChild(chip);
+  for(const [index,color] of [[1,'black'],[0,'white']]){
+   if(!bar[index]) continue;
+   const item=document.createElement(bar[index]>0 && myTurn && st.my_color===(index===0?1:-1) && moveMap[-1] ? 'button':'span');
+   item.className='bg-bar-item'+(bgSelected===-1 && st.my_color===(index===0?1:-1)?' selected':'');
+   item.setAttribute('aria-label',barLabel+': '+bar[index]);
+   for(let n=0;n<Math.min(bar[index],5);n++){
+    const chip=document.createElement('span'); chip.className='bg-bar-chip '+color; item.appendChild(chip);
+   }
+   if(bar[index]>5){const count=document.createElement('span');count.className='bg-bar-overflow';count.textContent='+'+(bar[index]-5);item.appendChild(count);}
+   if(item.tagName==='BUTTON'){
+    item.type='button'; item.setAttribute('aria-label',t('bgBarSelect')+' ('+bar[index]+')');
+    item.onclick=(e)=>{e.stopPropagation();bgSelectSource(-1);};
+   }
+   barSummary.append(item);
+  }
  }
- if(bar[index]>5){const count=document.createElement('span');count.className='bg-bar-overflow';count.textContent='+'+(bar[index]-5);item.appendChild(count);}
- if(item.tagName==='BUTTON'){
- item.type='button'; item.setAttribute('aria-label',t('bgBarSelect')+' ('+bar[index]+')');
- item.onclick=(e)=>{e.stopPropagation();bgSelectSource(-1);};
- }
- barSummary.append(item);
- }
- }
- const displayDice=st._displayDice||st.dice||[];
  if(displayDice.length){
- const diceDiv=document.createElement('div');
- diceDiv.className='bg-dice bg-center-dice';
- // Dice order changes when dice are consumed; a sorted signature keeps the
- // animation tied to a new roll, not to using an already rolled die.
- const signature=displayDice.slice().sort((a,b)=>a-b).join(',');
- const animate=!!st._animateDice || (!st._displayDice && signature!==_bgLastDiceSig);
- const opponentRoll=st.last_roller!=null && st.last_roller!==st.my_color;
- for(let i=0;i<displayDice.length;i++){
-  const die=document.createElement('span');
-  die.className='bg-die pd-dot-die'+(opponentRoll?' opponent-roll':'')+(!st._displayDice && i<(st.used_dice||0)?' used':'')+(animate?' rolling':'');
-  die.innerHTML=pdDieInner();
-  const faces=die.querySelector('.pd-faces');
-  if(faces) faces.style.transform='translateY(-'+((displayDice[i]-1)*100/6)+'%)';
-  die.setAttribute('role','img');
-  die.setAttribute('aria-label',({ru:'Кость',uk:'Кістка',en:'Die'}[lang]||'Die')+': '+displayDice[i]);
-  if(animate)_bgDieTimers.push(setTimeout(()=>die.classList.remove('rolling'),950));
-  diceDiv.appendChild(die);
+  const diceDiv=document.createElement('div');
+  diceDiv.className='bg-dice bg-center-dice';
+  const opponentRoll=ghost || (st.last_roller!=null && st.last_roller!==st.my_color);
+  for(let i=0;i<displayDice.length;i++){
+   const die=document.createElement('span');
+   die.className='bg-die pd-dot-die'+(opponentRoll?' opponent-roll':'')+(!st._displayDice && !ghost && i<(st.used_dice||0)?' used':'')+(animate?' rolling':'');
+   die.innerHTML=pdDieInner();
+   const faces=die.querySelector('.pd-faces');
+   if(faces) faces.style.transform='translateY(-'+((displayDice[i]-1)*100/6)+'%)';
+   die.setAttribute('role','img');
+   die.setAttribute('aria-label',({ru:'Кость',uk:'Кістка',en:'Die'}[lang]||'Die')+': '+displayDice[i]);
+   // Same length as the CSS roll animation (.45s) so faces stop together with the fade-in.
+   if(animate)_bgDieTimers.push(setTimeout(()=>die.classList.remove('rolling'),480));
+   diceDiv.appendChild(die);
+  }
+  barSummary.insertBefore(diceDiv,barSummary.children[1]||null);
  }
- if(!st._displayDice)_bgLastDiceSig=signature;
- barSummary.insertBefore(diceDiv,barSummary.children[1]||null);
- }else if(!st._displayDice){_bgLastDiceSig='';}
  if(st.can_undo_move){
- const undo=document.createElement('button');
- undo.className='bg-undo-arrow';
- undo.textContent='↩';
- undo.setAttribute('aria-label',t('bgUndoMove'));
- undo.title=t('bgUndoMove');
- undo.onclick=(e)=>{e.stopPropagation();bgUndoMove();};
- barSummary.appendChild(undo);
+  const undo=document.createElement('button');
+  undo.className='bg-undo-arrow';
+  undo.textContent='↩';
+  undo.setAttribute('aria-label',t('bgUndoMove'));
+  undo.title=t('bgUndoMove');
+  undo.onclick=(e)=>{e.stopPropagation();bgUndoMove();};
+  barSummary.appendChild(undo);
  }
  const bearOff=document.createElement('button');
  bearOff.className='bg-bear-off';
@@ -439,19 +405,94 @@ function bgRenderBoard(st){
  bearOff.style.display='none';
  bearOff.onclick=(e)=>{e.stopPropagation();bgDoMove(bgSelected,-1);};
  barSummary.appendChild(bearOff);
- wrap.appendChild(barSummary);
+}
 
- cont.innerHTML='';
- cont.append(wrap);
- cont.onclick=()=>{
- if(bgSelected!==null){
- if(bgMustEnterFromBar(bgState)) return;
- bgSelected=null;
- bgMoveTargets=[];
- bgUpdateSelectionVisuals(bgState);
- setStatus({ru:'Нажми на шашку',uk:'Натисни на шашку',en:'Tap a checker to move'}[lang],'battle');
+function bgRenderBoard(st){
+ const cont=$('bgBoard');
+ const board=st.board;
+ const bar=st.bar||[0,0];
+ const flip = st.variant === 'long'? false : (st.my_color === -1);
+ const myTurn = st.my_turn;
+ _bgView=st;
+
+ if(!cont._bg || cont._bg.key!==String(flip) || cont.firstChild!==cont._bg.wrap) bgBuildBoardSkeleton(cont,flip);
+ const ui=cont._bg;
+
+ // Cells the AI (solo) just moved from / to, so they can be flashed.
+ const aiCells = new Set();
+ if(st.last_move){
+  for(const lm of st.last_move){
+   if(lm[0] >= 0) aiCells.add(lm[0]);
+   if(lm[1] >= 0) aiCells.add(lm[1]);
+  }
  }
- };
+
+ // Legal moves lookup: from -> Set<to>
+ const moveMap = {};
+ if(myTurn && st.legal_moves){
+  for(const seq of st.legal_moves){
+   for(const m of seq){
+    const f=m[0], to=m[1];
+    if(!moveMap[f]) moveMap[f]=new Set();
+    moveMap[f].add(to);
+   }
+  }
+ }
+
+ // Points: rebuild only those whose content changed.
+ for(const key in ui.points){
+  const idx=Number(key);
+  const ref=ui.points[key];
+  const whiteCount = board[idx] > 0 ? board[idx] : 0;
+  const blackCount = (st.variant === 'long'&& st.board_version !== 2 && idx === 23)
+   ? (st.head_black || 0)
+   : (board[idx] < 0 ? -board[idx] : 0);
+  const ai=aiCells.has(idx);
+  const sig=whiteCount+'|'+blackCount+'|'+(ai?1:0)+'|'+lang;
+  if(ref.sig===sig) continue;
+  ref.sig=sig;
+  const inner=ref.inner;
+  inner.replaceChildren();
+  const twoColors=whiteCount>0 && blackCount>0;
+  inner.className='bg-point-inner'+(twoColors?' bg-point-split'+(ref.isTop?' top':''):'');
+  if(twoColors){
+   // Long narde head: both colours share the point — show two columns.
+   inner.appendChild(bgMakeStack(whiteCount, 1, idx, ai));
+   inner.appendChild(bgMakeStack(blackCount, -1, idx, ai));
+  } else if(whiteCount>0){
+   inner.appendChild(bgMakeStack(whiteCount, 1, idx, ai));
+  } else if(blackCount>0){
+   inner.appendChild(bgMakeStack(blackCount, -1, idx, ai));
+  }
+ }
+
+ // Dice. After the opponent's turn ends the server keeps their last roll
+ // (last_roll/last_roller); show it, unanimated, until the player rolls.
+ let displayDice=st._displayDice||st.dice||[];
+ let ghost=false;
+ if(!displayDice.length && !st._displayDice && st.phase==='playing' && Array.isArray(st.last_roll) && st.last_roll.length
+    && st.last_roller!=null && st.last_roller!==st.my_color){
+  displayDice=st.last_roll;
+  ghost=true;
+ }
+ let animate=false;
+ if(displayDice.length){
+  // Dice order changes when dice are consumed; a sorted signature keeps the
+  // animation tied to a new roll, not to using an already rolled die.
+  const signature=displayDice.slice().sort((a,b)=>a-b).join(',');
+  animate=!ghost && (!!st._animateDice || (!st._displayDice && signature!==_bgLastDiceSig));
+  if(!st._displayDice) _bgLastDiceSig=ghost?'':signature;
+ }else if(!st._displayDice){_bgLastDiceSig='';}
+
+ // Bar summary: bar chips, dice, undo, bear-off. Rebuilt only when it changed
+ // (or when a new roll must play its animation).
+ const barSig=JSON.stringify([bar,displayDice,ghost,st.used_dice||0,!!st._displayDice,st.last_roller===st.my_color,
+  !!st.can_undo_move,!!myTurn,st.my_color,!!moveMap[-1],st.variant,lang]);
+ if(animate || ui.barSig!==barSig){
+  ui.barSig=barSig;
+  bgFillBarSummary(ui.barSummary,st,moveMap,displayDice,ghost,animate);
+ }
+ ui.barSummary.classList.toggle('has-checkers',!!(bar[0]||bar[1]));
  bgUpdateSelectionVisuals(st);
 }
 
@@ -629,6 +670,9 @@ async function bgRematch(){
 
 async function bgRunBotTurn(){
  if(!bgCode) return;
+ // bgShowGame and bgDoMove can both ask for the bot turn: run only one request.
+ if(_bgBotRunning) return;
+ _bgBotRunning = true;
  const myCode = bgCode;
  try {
  await _aiDelay(250);
@@ -638,6 +682,7 @@ async function bgRunBotTurn(){
  if(bgCode !== myCode) return;
  bgShowGame(res.state);
  } finally {
+ _bgBotRunning = false;
  hideAiThinking();
  }
 }

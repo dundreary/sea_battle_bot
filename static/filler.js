@@ -1,5 +1,5 @@
 // ---- Filler ----
-let flCode=null, flState=null, _flRefreshing=false;
+let flCode=null, flState=null, _flRefreshing=false, _lastFLSig=null;
 
 const FILLER_COLORS=[
  {id:'red',hex:'#e05a52',name:{ru:'Красный',uk:'Червоний',en:'Red'}},
@@ -27,7 +27,7 @@ function showFiller(){
 
 function fillerOpenState(st){
  if(!st)return;
- flState=st; currentScreen='filler'; currentGameType='filler'; setHelpVisible(false);
+ flState=st; _lastFLSig=JSON.stringify([lang,st]); currentScreen='filler'; currentGameType='filler'; setHelpVisible(false);
  hideAllGameAreas();
  $('fillerArea').style.display=''; $('header').classList.add('in-game');
  $('header').classList.add('filler-header');
@@ -64,6 +64,8 @@ async function fillerRefreshState(){
   const res=await api('/api/filler_state',{uid:getUid(),code:flCode});
   notePollResult('filler',res!==null);
   if(!res||!res.ok){if(res&&res.error==='not_found'){stopGamePoll('filler');localStorage.removeItem('fill_game');showMainMenu();}return;}
+  // Idle poll: same state as on screen, so skip the 56-cell rebuild.
+  if(JSON.stringify([lang,res.state])===_lastFLSig)return;
   fillerOpenState(res.state);
  }finally{_flRefreshing=false;}
 }
