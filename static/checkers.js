@@ -218,6 +218,11 @@ const rollDecided = st.my_roll != null && st.opp_roll != null && st.my_roll !== 
   return;
  }
  closeFirstRollPopup();
+ if(st.phase==='waiting' && !st.solo && !st.opponent_joined){
+ setStatus(t('waitOpp'),'');
+ el.innerHTML=`<div class="btn-row"><button class="btn primary" onclick="shareCkGame()">${t('ckInviteFriend')}</button><button class="btn outline" onclick="ckCancelWaitingGame()">${t('cancel')}</button></div>`;
+ return;
+ }
  // Bot opening turn in solo mode: show the full UI first, then run the bot.
  // Previously this block returned early before the buttons were rendered,
  // leaving only the "quit" button visible until the bot moved.
@@ -495,6 +500,25 @@ function leaveCkGame(){
 function shareCkGame(){
  if(!ckCode)return;
  shareGameLink(ckCode);
+}
+
+function ckCancelWaitingGame(){
+ const code=ckCode;
+ if(!code || !ckState || ckState.phase!=='waiting')return;
+ const msg={ru:'Отменить игру и закрыть приглашение?',uk:'Скасувати гру та закрити запрошення?',en:'Cancel the game and close the invitation?'}[lang];
+ confirmDialog(t('cancel'),msg,()=>ckCancelWaitingGameRequest(code),t('cancel'),t('continue'));
+}
+
+async function ckCancelWaitingGameRequest(code){
+ stopGamePoll('checkers');
+ const res=await api('/api/checkers_surrender',{uid:getUid(),code,cancel_waiting:true});
+ if(res===null){showRetry(t('error'),()=>ckCancelWaitingGameRequest(code));return;}
+ if(!res.ok && res.error!=='not_found'){setStatus(apiErrorMessage(res.error));startGamePoll('checkers',code,ckRefreshState);return;}
+ if(ckCode!==code)return;
+ ckCode=null;ckState=null;
+ localStorage.removeItem('ck_game');
+ $('ckArea').style.display='none';
+ showCheckers();
 }
 
 function ckSurrender(){

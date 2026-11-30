@@ -1835,6 +1835,14 @@ def _handle_checkers_surrender(data, uid, code):
     game, err = _get_game(checkers_games, code, uid)
     if err:
         return err
+    if data.get("cancel_waiting") is True:
+        if game.phase != "waiting":
+            return {"error": "cannot_cancel_started_game"}
+        if game.solo or game.player1_id != uid or game.player2_id is not None:
+            return {"error": "invalid_surrender"}
+        _evict_game(code, checkers_games, checkers_player_games)
+        flush()
+        return {"ok": True, "cancelled": True}
     if not game.solo and game.player2_id is None:
         return {"error": "opponent_not_joined"}
     return _surrender_game(
@@ -2063,6 +2071,17 @@ def _handle_bg_bot_turn(data, uid, code):
     return {"ok": True, "state": st}
 
 def _handle_bg_surrender(data, uid, code):
+    game, err = _get_game(bg_games, code, uid)
+    if err:
+        return err
+    if data.get("cancel_waiting") is True:
+        if game.phase != "waiting":
+            return {"error": "cannot_cancel_started_game"}
+        if game.solo or game.player1_id != uid or game.player2_id is not None:
+            return {"error": "invalid_surrender"}
+        _evict_game(code, bg_games, bg_player_games)
+        flush()
+        return {"ok": True, "cancelled": True}
     return _surrender_game(
         bg_games, bg_player_games, code, uid,
         "🎲 Друг сдался в Нардах.", "surrender", "backgammon",

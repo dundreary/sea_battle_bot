@@ -536,7 +536,7 @@ function bgRenderActions(st){
  let html='';
  if(!st.solo && !st.opponent_joined && (st.phase==='waiting'||st.phase==='playing')){
  setStatus(t('bgWaiting'),'');
- html+=`<div class="btn-row"><button class="btn primary" onclick="shareBgGame()">${t('inviteFriend')}</button></div>`;
+ html+=`<div class="btn-row"><button class="btn primary" onclick="shareBgGame()">${t('inviteFriend')}</button><button class="btn outline" onclick="bgCancelWaitingGame()">${t('cancel')}</button></div>`;
  }else if(st.my_turn && st.phase==='playing'){
  setStatus(t('bgYourTurn'),'battle');
  }else if(st.phase==='playing'){
@@ -636,6 +636,25 @@ function leaveBgGame(){
 function shareBgGame(){
  if(!bgCode)return;
  shareGameLink(bgCode);
+}
+
+function bgCancelWaitingGame(){
+ const code=bgCode;
+ if(!code || !bgState || bgState.phase!=='waiting')return;
+ const msg={ru:'Отменить игру и закрыть приглашение?',uk:'Скасувати гру та закрити запрошення?',en:'Cancel the game and close the invitation?'}[lang];
+ confirmDialog(t('cancel'),msg,()=>bgCancelWaitingGameRequest(code),t('cancel'),t('continue'));
+}
+
+async function bgCancelWaitingGameRequest(code){
+ stopGamePoll('backgammon');
+ const res=await api('/api/bg_surrender',{uid:getUid(),code,cancel_waiting:true});
+ if(res===null){showRetry(t('error'),()=>bgCancelWaitingGameRequest(code));return;}
+ if(!res.ok && res.error!=='not_found'){setStatus(apiErrorMessage(res.error));startGamePoll('backgammon',code,bgRefreshState);return;}
+ if(bgCode!==code)return;
+ bgCode=null;bgState=null;
+ localStorage.removeItem('bg_game');
+ $('bgArea').style.display='none';
+ showBackgammon();
 }
 
 async function bgSurrender(){
