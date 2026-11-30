@@ -16,6 +16,7 @@ import urllib.request
 import config
 import tg_http
 from registry import STATE_LOCK
+from base_game import OrderedKeySet
 from registry import REGISTRIES
 
 logger = logging.getLogger(__name__)
@@ -244,7 +245,7 @@ def notify_recipient(game, recipient, text, event_key, force=False):
         return []
     events = getattr(game, 'notification_events', None)
     if events is None:
-        events = game.notification_events = set()
+        events = game.notification_events = OrderedKeySet()
     if event_key in events:
         return []
     if len(events) >= 1000:

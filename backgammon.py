@@ -904,8 +904,12 @@ class BackgammonGame(BaseGame):
         self.undo_snapshot = None
         self.undo_uid = None
         self.undo_expected = None
-        if not self.dice:
-            self.dice = roll_dice()
+        if self.dice:
+            # Retry after a failed bot request: the dice were already rolled
+            # and shown. Keep them and the moves made, and record no second
+            # 'roll' event, so the client does not replay the roll again.
+            return True
+        self.dice = roll_dice()
         self.used_dice = 0
         self.head_moves = 0
         self.last_roll = list(self.dice)
@@ -914,13 +918,14 @@ class BackgammonGame(BaseGame):
         self._record_visual_event('roll')
         return True
 
-    def bot_plan(self) -> List[Tuple[int, int]]:
+    def bot_plan(self, search: bool = True) -> List[Tuple[int, int]]:
         """Choose the bot's moves for the rest of its turn without playing them.
 
         Does not change the game, so it can run on a copy outside the global
-        lock (Expert searches take a couple of seconds).
+        lock (Expert searches take a couple of seconds). Pass search=False
+        when the caller holds the lock: it then uses the fast path scorer only.
         """
-        if self.difficulty >= 4:
+        if search and self.difficulty >= 4:
             from bg_ai import choose_moves
             moves = choose_moves(self)
             if moves:

@@ -55,9 +55,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(_(user, 'text'), reply_markup=kb, parse_mode="HTML")
 
 SHARE_L10N = {
-    'ru': '- Код игры: <b>{}</b>\n\nОткройте игру и нажмите « Ввести код»',
-    'uk': '- Код гри: <b>{}</b>\n\nВідкрийте гру та натисніть « Ввести код»',
-    'en': '- Game code: <b>{}</b>\n\nOpen the game and tap « Enter Code»',
+    'ru': 'Код игры: <b>{code}</b>\n\nПерешлите другу ссылку — игра откроется сразу:\n{link}',
+    'uk': 'Код гри: <b>{code}</b>\n\nПерешліть другу посилання — гра відкриється одразу:\n{link}',
+    'en': 'Game code: <b>{code}</b>\n\nSend this link to a friend — the game opens right away:\n{link}',
 }
 SHARE_INVALID_L10N = {
     'ru': 'Некорректный код игры.',
@@ -73,7 +73,9 @@ def format_shared_game_code(data, language):
     if not re.fullmatch(r'[A-Z0-9]{4,8}', code):
         return None
     template = SHARE_L10N.get(language, SHARE_L10N['ru'])
-    return template.format(html.escape(code))
+    username = getattr(config, 'BOT_USERNAME', '') or ''
+    link = f"https://t.me/{username}?startapp={code}" if username else ''
+    return template.format(code=html.escape(code), link=html.escape(link))
 
 async def web_app_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user

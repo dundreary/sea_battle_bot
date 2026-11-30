@@ -2066,7 +2066,11 @@ async function shareGameLink(code){
  if(!botUsername){showRetry({ru:'Не удалось получить данные бота',uk:'Не вдалося отримати дані бота',en:'Could not get bot details'}[lang],()=>shareGameLink(code));return;}
  }
  const link=`https://t.me/${botUsername}?startapp=${encodeURIComponent(code)}`;
- const shareUrl=`https://t.me/share/url?url=${encodeURIComponent(link)}`;
+ // Best option: an invite card with a "Play" button (Bot API 8.0 shareMessage).
+ // The friend taps the button and lands straight in this game.
+ if(await shareInviteCard(code)) return;
+ const shareText={ru:'Сыграем? Нажми ссылку — игра откроется сразу:',uk:'Зіграємо? Натисни посилання — гра відкриється одразу:',en:'Let\'s play! Tap the link to open the game:'}[lang];
+ const shareUrl=`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText)}`;
  if(window.Telegram?.WebApp?.openTelegramLink){
  window.Telegram?.WebApp?.openTelegramLink?.(shareUrl);
  }else if(navigator.share){
@@ -2077,6 +2081,24 @@ async function shareGameLink(code){
  }else{
  promptDialog({ru:'Ссылка на игру',uk:'Посилання на гру',en:'Game link'}[lang], link, ()=>{});
  }
+}
+
+let _inviteSharing=false;
+async function shareInviteCard(code){
+ const tg=window.Telegram?.WebApp;
+ if(!tg?.shareMessage || (tg.isVersionAtLeast && !tg.isVersionAtLeast('8.0'))) return false;
+ if(_inviteSharing) return true;
+ _inviteSharing=true;
+ try{
+  const res=await api('/api/prepare_invite',{code});
+  if(!res?.ok || !res.id) return false;
+  await new Promise(resolve=>{
+   const timer=setTimeout(resolve,30000); // never leave the button locked
+   try{ tg.shareMessage(res.id, ()=>{clearTimeout(timer);resolve();}); }catch(e){ clearTimeout(timer); resolve(); }
+  });
+  return true;
+ }catch(e){ return false; }
+ finally{ _inviteSharing=false; }
 }
 
 function copyToClipboard(text, msg){
@@ -2907,16 +2929,33 @@ lang = detectLang();
 setLang(lang);
 initTheme();
 renderPlayerName();
-function handleStartParam(){
- let code='';
- try{ code=window.Telegram?.WebApp?.initDataUnsafe?.start_param || ''; }catch(e){}
+// Invite code from the launch URL. Telegram puts the start parameter into the
+// URL as tgWebAppStartParam (hash or query) before its SDK is loaded; the bot's
+// /start CODE button passes it as ?startapp=CODE.
+function readStartParamFromUrl(){
+ for(const raw of [location.hash.replace(/^#/,''), location.search.replace(/^\?/,'')]){
+  try{
+   const p=new URLSearchParams(raw);
+   const v=p.get('tgWebAppStartParam')||p.get('startapp');
+   if(v) return v;
+  }catch(e){}
+ }
+ return '';
+}
+let _startParamHandled=false;
+async function handleStartParam(){
+ if(_startParamHandled) return;
+ let code=readStartParamFromUrl();
  if(!code){
- try{ code=new URLSearchParams(location.search).get('startapp') || ''; }catch(e){}
+  // The Telegram SDK loads async; start_param is only known after it is ready.
+  await waitForTelegramSDK();
+  try{ code=window.Telegram?.WebApp?.initDataUnsafe?.start_param || ''; }catch(e){}
  }
  code=(code||'').trim().toUpperCase();
- if(!/^[A-Z0-9]{4,8}$/.test(code)) return;
- // Give initTG()/session bootstrap a short head start before auto-joining.
- setTimeout(()=>joinByCode(code), 500);
+ if(_startParamHandled || !/^[A-Z0-9]{4,8}$/.test(code)) return;
+ _startParamHandled=true;
+ setStatus({ru:'Подключаемся к игре…',uk:'Підключаємося до гри…',en:'Joining the game…'}[lang], '');
+ joinByCode(code);
 }
 
 initTG();

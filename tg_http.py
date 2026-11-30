@@ -127,3 +127,35 @@ def telegram_post(req, attempts=TELEGRAM_MAX_ATTEMPTS, timeout=30, sleep=time.sl
         "Telegram request failed after %d attempts; giving up", attempts
     )
     return False
+
+
+def telegram_call(method, payload, timeout=10):
+    """Call a Bot API method once and return its ``result``, or ``None``.
+
+    For interactive requests (the player waits for the answer), so there is
+    no retry loop. Never raises.
+    """
+    import config  # local import keeps this module free of project imports at load
+    try:
+        req = urllib.request.Request(
+            f'https://api.telegram.org/bot{config.BOT_TOKEN}/{method}',
+            data=json.dumps(payload).encode('utf-8'),
+            headers={'Content-Type': 'application/json'},
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read()[:300]
+        except Exception:
+            body = b''
+        logger.error("Telegram %s HTTP %s: %s", method, e.code, body)
+        return None
+    except Exception as e:
+        logger.error("Telegram %s failed: %r", method, e)
+        return None
+    if isinstance(data, dict) and data.get('ok'):
+        return data.get('result')
+    logger.error("Telegram %s API error: %s", method, data)
+    return None

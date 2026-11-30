@@ -72,8 +72,6 @@ class ApiFixTests(unittest.TestCase):
         self.assertEqual(len(stats._stats['77']['history']), 1)
 
 
-if __name__ == '__main__':
-    unittest.main()
 
 
 class RematchTests(unittest.TestCase):
@@ -187,3 +185,44 @@ class ExpertBotTests(unittest.TestCase):
         self.assertEqual(r['state']['turn'], WHITE)
         self.assertTrue(r['state']['my_turn'])
         self.assertFalse(getattr(g, '_bg_bot_turn_inflight', False))
+
+
+class AuditFixTests(unittest.TestCase):
+    def _solo_bot_turn(self):
+        g = BackgammonGame('AF', 1, None, solo=True, difficulty=2, variant='short')
+        g.phase = 'playing'
+        g.turn = BLACK
+        g.dice = []
+        return g
+
+    def test_bot_prepare_retry_keeps_dice_and_records_one_roll(self):
+        g = self._solo_bot_turn()
+        self.assertTrue(g.bot_prepare())
+        dice, seq = list(g.dice), g.visual_seq
+        # A second request after a failed one must not roll or animate again.
+        self.assertTrue(g.bot_prepare())
+        self.assertEqual(g.dice, dice)
+        self.assertEqual(g.visual_seq, seq)
+        self.assertEqual([e['kind'] for e in g.visual_events].count('roll'), 1)
+
+    def test_locked_replan_skips_expert_search(self):
+        g = self._solo_bot_turn()
+        g.difficulty = 4
+        g.bot_prepare()
+        with patch('bg_ai.choose_moves', side_effect=AssertionError('search under lock')):
+            moves = g.bot_plan(search=False)
+        self.assertTrue(moves)
+
+    def test_notification_keys_keep_newest_on_save(self):
+        g = BackgammonGame('NK', 1, 2)
+        for i in range(600):
+            g.notification_events.add(f'k{i}')
+        saved = g.to_dict()['notification_events']
+        self.assertEqual(saved[0], 'k100')
+        self.assertEqual(saved[-1], 'k599')
+        restored = BackgammonGame.from_dict(g.to_dict())
+        self.assertEqual(next(iter(restored.notification_events)), 'k100')
+
+
+if __name__ == '__main__':
+    unittest.main()

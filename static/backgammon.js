@@ -756,8 +756,15 @@ async function bgRunBotTurn(){
  const myCode = bgCode;
  try {
  const res = await api('/api/bg_bot_turn', {uid:getUid(), code:bgCode});
- if(res===null){ showRetry(t('error'), ()=>bgRunBotTurn()); }
- if(!res || !res.ok){ _bgWaitSince=0; if(bgCode===myCode && bgState) bgRenderBoard({...bgState,my_turn:false,legal_moves:[]}); return; }
+ if(!res || !res.ok){
+  // Any failure (network, rate limit, server error) leaves the bot's turn
+  // open, and polling won't retry it because the state did not change.
+  _bgWaitSince=0;
+  if(bgCode!==myCode) return;
+  if(bgState) bgRenderBoard({...bgState,my_turn:false,legal_moves:[]});
+  showRetry(t('error'), ()=>bgRunBotTurn());
+  return;
+ }
  if(!bgCode) return;
  if(bgCode !== myCode) return;
  bgShowGame(res.state);

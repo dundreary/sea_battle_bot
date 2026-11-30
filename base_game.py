@@ -9,6 +9,48 @@ from utils import make_game_code
 ROLL_PHASE = "roll"
 
 
+class OrderedKeySet(set):
+    """A set of notification keys that remembers insertion order.
+
+    Behaves like ``set`` (membership, equality, len), but iterates oldest
+    first, so ``list(keys)[-500:]`` keeps the newest keys and
+    ``next(iter(keys))`` is the oldest one to evict.
+    """
+
+    def __init__(self, items=()):
+        super().__init__()
+        self._order = {}
+        for item in items:
+            self.add(item)
+
+    def add(self, item):
+        if item not in self:
+            super().add(item)
+            self._order[item] = None
+
+    def discard(self, item):
+        super().discard(item)
+        self._order.pop(item, None)
+
+    def remove(self, item):
+        super().remove(item)
+        self._order.pop(item, None)
+
+    def pop(self):
+        if not self._order:
+            raise KeyError('pop from an empty set')
+        item = next(iter(self._order))
+        self.discard(item)
+        return item
+
+    def clear(self):
+        super().clear()
+        self._order.clear()
+
+    def __iter__(self):
+        return iter(list(self._order))
+
+
 class BaseGame:
     """State and helpers shared by every game type.
 
@@ -31,7 +73,7 @@ class BaseGame:
         self.first_roll = {1: None, 2: None}
         # Ephemeral delivery state: intentionally excluded from persistence.
         self.last_activity = {}
-        self.notification_events = set()
+        self.notification_events = OrderedKeySet()
         self.notification_outbox = []
         self.last_message_sent = {}
         self.in_game_messages = []
@@ -147,9 +189,9 @@ class BaseGame:
         messages = data.get('in_game_messages', [])
         self.in_game_messages = list(messages)[-50:] if isinstance(messages, list) else []
         saved_events = data.get('notification_events', [])
-        self.notification_events = {
+        self.notification_events = OrderedKeySet(
             event for event in saved_events if isinstance(event, str)
-        } if isinstance(saved_events, list) else set()
+        ) if isinstance(saved_events, list) else OrderedKeySet()
         self.notification_outbox = [
             item for item in data.get('notification_outbox', [])
             if isinstance(item, dict) and type(item.get('recipient')) is int

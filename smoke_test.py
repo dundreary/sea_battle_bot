@@ -1553,15 +1553,19 @@ with _patch.object(api, '_authenticate', lambda data: 4242):
           "handle_api /api/bg_undo_move returns a dict error")
 
 _bg_js = open("static/backgammon.js").read()
-check(".filter(e=>e.actor!==st.my_color).slice(-4)" in _bg_js
-      and "event.kind==='roll'?450:650" in _bg_js,
+# Doubles = roll + four moves, so the client replays up to six events and the
+# server sends the same window; dwell times are named constants.
+check(".filter(e=>e.actor!==st.my_color).slice(-6)" in _bg_js
+      and "event.kind==='roll'?(fromWait?BG_LAND_DWELL_MS:BG_ROLL_DWELL_MS):BG_MOVE_DWELL_MS" in _bg_js
+      and "'visual_events': list(self.visual_events[-6:])" in open("backgammon.py").read(),
       "backgammon limits opponent replay and leaves time to follow each move")
 _arrow_frag = _bg_js[_bg_js.index('barSummary.insertBefore(diceDiv'):_bg_js.index('const bearOff=document.createElement')]
 check('if(st.can_undo_move){' in _arrow_frag,
       "undo arrow renders outside the bear-off selection branch")
-_bg_board_render = _bg[_bg.index('function bgRenderBoard'): _bg.index('function bgUpdateSelectionVisuals')]
+# Click handlers live in the board skeleton (built once) and read the live view.
+_bg_board_render = _bg[_bg.index('function bgBuildBoardSkeleton'): _bg.index('function bgUpdateSelectionVisuals')]
 _bg_selection_render = _bg[_bg.index('function bgUpdateSelectionVisuals'): _bg.index('function bgRenderDice')]
-check('st.legal_moves?.some(seq=>seq.some(m=>m[0]===idx))' in _bg_board_render
+check('v.legal_moves?.some(seq=>seq.some(m=>m[0]===idx))' in _bg_board_render
       and 'legal.some(seq=>seq.some(m=>m[0]===idx))' in _bg_selection_render,
       "backgammon source selection checks moves inside legal move sequences")
 _bg_show_game = _bg_js[_bg_js.index('async function bgShowGame'): _bg_js.index('function bgRenderBoard')]
@@ -1627,7 +1631,7 @@ check('startGamePoll(type, meta.code, meta.refreshFn)' not in _resume_fn
       "visibility resume preserves polling backoff instead of resetting it")
 _bg_state_src = open("backgammon.py").read()
 _bg_client_src = open("static/backgammon.js").read()
-check("'visual_events': list(self.visual_events[-4:])" in _bg_state_src
+check("'visual_events': list(self.visual_events[-6:])" in _bg_state_src
       and "'visual_seq': self.visual_seq" in _bg_state_src
       and "st.legal_moves, st.visual_seq" in _bg_client_src,
       "backgammon polls send recent animation events and compare sequence ids")

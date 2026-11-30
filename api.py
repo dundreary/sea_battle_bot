@@ -62,6 +62,7 @@ from notifications import (
     notify_opponent as _notify_opponent,
 )
 from strip import send_strip_photo_to_winner, STRIP_LOSE_CAPTIONS
+from tg_http import telegram_call
 import stats as _stats
 
 logger = logging.getLogger(__name__)
@@ -1497,6 +1498,65 @@ def start_stake_delivery_worker():
         thread.start()
 
 
+# Invite card: a prepared inline message the creator sends with
+# Telegram.WebApp.shareMessage(). Its button opens the Main Mini App with the
+# game code as start_param, so the friend joins with one tap.
+INVITE_GAME_TITLES = {
+    "sea_battle": {"ru": "Морской бой", "uk": "Морський бій", "en": "Sea Battle"},
+    "poker_dice": {"ru": "Покер в кости", "uk": "Покер у кості", "en": "Poker Dice"},
+    "checkers": {"ru": "Шашки", "uk": "Шашки", "en": "Checkers"},
+    "backgammon": {"ru": "Нарды", "uk": "Нарди", "en": "Backgammon"},
+    "durak": {"ru": "Дурак", "uk": "Дурак", "en": "Durak"},
+    "filler": {"ru": "Filler", "uk": "Filler", "en": "Filler"},
+}
+INVITE_TEXT = {
+    "ru": ("🎮 Приглашаю сыграть: {title}!", "Сыграть со мной: {title}", "▶️ Играть"),
+    "uk": ("🎮 Запрошую зіграти: {title}!", "Зіграти зі мною: {title}", "▶️ Грати"),
+    "en": ("🎮 Let's play {title}!", "Play {title} with me", "▶️ Play"),
+}
+
+
+def _handle_prepare_invite(data, uid, code):
+    """Runs without STATE_LOCK around the Telegram call (see UNLOCKED_PATHS)."""
+    if not uid:
+        return {"ok": False, "error": "unauthorized"}
+    c = (code or "").strip().upper() if isinstance(code, str) else ""
+    with _state_lock:
+        game_type = None
+        for name, reg in REGISTRIES.items():
+            game = reg.get(c)
+            if game is not None:
+                game_type = name
+                break
+        if game_type is None:
+            return {"ok": False, "error": "not_found"}
+        if game.player_num(uid) is None:
+            return {"ok": False, "error": "not_player"}
+    if not config.BOT_USERNAME:
+        return {"ok": False, "error": "no_bot_username"}
+    lang = data.get("lang") if data.get("lang") in INVITE_TEXT else "ru"
+    title = INVITE_GAME_TITLES[game_type][lang]
+    text, descr, button = INVITE_TEXT[lang]
+    link = f"https://t.me/{config.BOT_USERNAME}?startapp={c}"
+    result = {
+        "type": "article",
+        "id": f"inv_{c}",
+        "title": text.format(title=title),
+        "description": descr.format(title=title),
+        "input_message_content": {"message_text": text.format(title=title)},
+        "reply_markup": {"inline_keyboard": [[{"text": button, "url": link}]]},
+    }
+    prepared = telegram_call("savePreparedInlineMessage", {
+        "user_id": int(uid),
+        "result": result,
+        "allow_user_chats": True,
+        "allow_group_chats": True,
+    })
+    if not isinstance(prepared, dict) or not prepared.get("id"):
+        return {"ok": False, "error": "prepare_failed", "link": link}
+    return {"ok": True, "id": prepared["id"], "link": link}
+
+
 def _handle_resolve_code(data, uid, code):
     raw_code = data.get("code", "")
     if not isinstance(raw_code, str):
@@ -2121,7 +2181,9 @@ def _handle_bg_bot_turn(data, uid, code):
                 for _ in range(6):
                     if current.used_dice >= len(current.dice):
                         break
-                    more = current.bot_plan()
+                    # Rare re-plan under STATE_LOCK: use the fast scorer, never
+                    # the multi-second Expert search, so other games keep moving.
+                    more = current.bot_plan(search=False)
                     if not more:
                         break
                     before = current.used_dice
@@ -2483,6 +2545,7 @@ _HANDLERS = {
     "/api/stats": _handle_stats,
     "/api/reset_stats": _handle_reset_stats,
     "/api/resolve_code": _handle_resolve_code,
+    "/api/prepare_invite": _handle_prepare_invite,
     "/api/checkers_new_solo": _handle_checkers_new_solo,
     "/api/checkers_new_multi": _handle_checkers_new_multi,
     "/api/checkers_join": _handle_checkers_join,
@@ -2549,7 +2612,7 @@ NOTIFY_PATHS = {
 # game), so it's split out from the plain default-locked set below rather
 # than reusing NOTIFY_PATHS, which always wraps the whole call in the lock.
 UNLOCKED_NOTIFY_PATHS = {"/api/checkers_bot_turn"}
-UNLOCKED_PATHS = {"/api/checkers_hint", "/api/pd_bot_turn", "/api/pd_bot_keep", "/api/pd_bot_score",
+UNLOCKED_PATHS = {"/api/prepare_invite", "/api/checkers_hint", "/api/pd_bot_turn", "/api/pd_bot_keep", "/api/pd_bot_score",
                   "/api/bg_bot_turn"}
 
 # Handlers on these paths can end a strip game and must deliver the loser's
