@@ -1554,8 +1554,8 @@ with _patch.object(api, '_authenticate', lambda data: 4242):
 
 _bg_js = open("static/backgammon.js").read()
 check(".filter(e=>e.actor!==st.my_color).slice(-4)" in _bg_js
-      and "event.kind==='roll'?350:250" in _bg_js,
-      "backgammon limits stale opponent event replay to four events")
+      and "event.kind==='roll'?450:650" in _bg_js,
+      "backgammon limits opponent replay and leaves time to follow each move")
 _arrow_frag = _bg_js[_bg_js.index('barSummary.insertBefore(diceDiv'):_bg_js.index('const bearOff=document.createElement')]
 check('if(st.can_undo_move){' in _arrow_frag,
       "undo arrow renders outside the bear-off selection branch")
@@ -1604,8 +1604,9 @@ _ck_renderer = _ck_renderer_src[_ck_renderer_src.index('function ckRenderBoard')
 check("if(cell._renderKey===renderKey){idx++;continue;}" in _ck_renderer
       and "const renderKey=[lang,boardTheme" in _ck_renderer,
       "Checkers board renderer diffs unchanged cells")
-check(_index_html.count('<link rel="preload" as="image"') == 6
+check(_index_html.count('<link rel="preload" as="image"') == 7
       and '/static/durak-icon.svg' in _index_html
+      and '/static/filler-icon.svg' in _index_html
       and '/static/mode-bot.svg' not in _index_html
       and '/static/mode-friend.svg' not in _index_html
       and '/static/mode-shirt.svg' not in _index_html,
@@ -1682,8 +1683,8 @@ check("label.textContent = labelText" in _pd_dice
       and "opponent-turn" not in _pd_dice and "label.textContent = isFirst" in _pd_anim,
       "poker dice keeps turn captions and reroll counts without opponent outline")
 check("if(showOpp) die.classList.add('opponent-result');" in _pd_dice
-      and '.pd-dot-die.opponent-result{outline:3px solid #d4ae50' in css_content,
-      "poker dice highlights the opponent's completed dice result")
+      and '.pd-dot-die.opponent-result{box-shadow:0 0 0 3px var(--accent-primary-light)' in css_content,
+      "poker dice highlights the opponent's completed dice with the light kept-die outline")
 check("await _aiDelay(220)" in _pd_anim and "await _aiDelay(280)" in _pd_anim
       and "await _aiDelay(600)" in _pd_anim,
       "poker dice bot pauses between decisions and rerolls")
@@ -1724,5 +1725,33 @@ check('.bg-checker.white{background:#f4ead2;border:3px solid #c8a24a;box-shadow:
       and '.bg-checker::after{content:"";position:absolute;inset:6px;border-radius:50%;border:1px solid rgba(255,255,255,.32);pointer-events:none}' in css_content
       and 'border-width:1px !important' not in css_content,
       "Backgammon checkers use approved white/gold and black/red chip style at mobile sizes")
+
+print("Filler (engine + solo bot + multiplayer invitation):")
+from filler import CELL_COUNT, COLOR_HEX, FillerGame
+filler_new = unwrap(api._handle_filler_new_solo({}, 8801, None))
+filler_game = api.filler_games[filler_new["code"]]
+check(len(filler_game.board) == 56 and len(filler_game.owners) == CELL_COUNT
+      and COLOR_HEX == {"red": "#e05a52", "green": "#7fbf6a", "yellow": "#e8c34a",
+                        "blue": "#5aa9e6", "purple": "#9b7bc4", "dark": "#333e38"},
+      "Filler creates a 8x7 board with six configured colors")
+filler_color = filler_game.legal_colors(1)[0]
+filler_state = unwrap(api._handle_filler_move(
+    {"code": filler_new["code"], "color": filler_color}, 8801, filler_new["code"]))
+check(filler_state.get("ok") and filler_state["state"]["move_count"] == 2
+      and filler_state["state"]["turn"] == 1,
+      "Filler solo move and bot response are resolved by the server")
+filler_multi = unwrap(api._handle_filler_new_multi({}, 8802, None))
+filler_code = filler_multi["code"]
+filler_joined = unwrap(api._handle_filler_join({"code": filler_code}, 8803, filler_code))
+check(filler_joined.get("ok") and filler_joined["state"]["phase"] == "playing"
+      and api._handle_resolve_code({"code": filler_code}, None, filler_code).get("game") == "filler",
+      "Filler invitation code resolves and starts a multiplayer game")
+_filler_src = Path("static/filler.js").read_text(encoding="utf-8")
+check('repeat(8,minmax(0,1fr))' in css_content
+      and '#123c2d' in css_content and '#164a38' in css_content
+      and '2px solid #a98b4a' in css_content
+      and "fillerOpenState(res.state)" in _filler_src
+      and "available_colors" in _filler_src,
+      "Filler UI uses the approved board palette and server-provided legal colors")
 
 print("\nALL SMOKE TESTS PASSED")

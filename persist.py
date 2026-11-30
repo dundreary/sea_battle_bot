@@ -16,6 +16,7 @@ pd = REGISTRIES["poker_dice"]
 ck = REGISTRIES["checkers"]
 bg = REGISTRIES["backgammon"]
 dk = REGISTRIES["durak"]
+fl = REGISTRIES["filler"]
 
 PERSIST_PATH = os.path.join(os.path.dirname(__file__), 'data', 'persist.json')
 _commit_lock = threading.Lock()
@@ -141,6 +142,8 @@ def _dump():
             'backgammon_player_games': {str(k): v for k, v in bg.player_games.items()},
             'durak_games': _serialize_games(dk.games, lambda g: g.to_dict()),
             'durak_player_games': {str(k): v for k, v in dk.player_games.items()},
+            'filler_games': _serialize_games(fl.games, lambda g: g.to_dict()),
+            'filler_player_games': {str(k): v for k, v in fl.player_games.items()},
             'stats': stats.snapshot_for_persist(),
         }
         # Game serializers already materialize detached JSON-ready lists/maps,
@@ -202,6 +205,7 @@ def load():
     from poker_dice import PokerDiceGame
     from backgammon import BackgammonGame
     from durak import DurakGame
+    from filler import FillerGame
     import stats
 
     data = _read()
@@ -255,5 +259,11 @@ def load():
     dk.player_games.clear()
     dk.player_games.update(mapping('durak_player_games'))
     _cleanup_stale_player_games(dk.player_games, set(dk.games.keys()))
+
+    fl.games.clear()
+    fl.games.update(_deserialize_games(mapping('filler_games'), FillerGame.from_dict))
+    fl.player_games.clear()
+    fl.player_games.update(mapping('filler_player_games'))
+    _cleanup_stale_player_games(fl.player_games, set(fl.games.keys()))
 
 

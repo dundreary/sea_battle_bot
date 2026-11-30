@@ -18,6 +18,7 @@ from poker_dice import PokerDiceGame as PDGame
 from checkers import CheckersGame, BLACK, opponent, get_legal_moves, has_pieces
 from backgammon import BackgammonGame as BGGame
 from durak import DurakGame, PHASE_FINISHED, PHASE_WAITING
+from filler import FillerGame
 from checkers_ai import get_ai_move
 from persist import save, flush as _persist_flush, MAX_AGE
 from auth import validate_init_data, issue_session, validate_session
@@ -78,6 +79,7 @@ pd = REGISTRIES["poker_dice"]
 ck = REGISTRIES["checkers"]
 bg = REGISTRIES["backgammon"]
 dk = REGISTRIES["durak"]
+fl = REGISTRIES["filler"]
 
 games = sb.games
 player_games = sb.player_games
@@ -89,10 +91,12 @@ bg_games = bg.games
 bg_player_games = bg.player_games
 durak_games = dk.games
 durak_player_games = dk.player_games
+filler_games = fl.games
+filler_player_games = fl.player_games
 
 _ACTIVE_GAME_REGISTRIES = (
     ('sea_battle', games), ('poker_dice', pd_games), ('checkers', checkers_games),
-    ('backgammon', bg_games), ('durak', durak_games),
+    ('backgammon', bg_games), ('durak', durak_games), ('filler', filler_games),
 )
 _ACTIVE_GAME_MAPS = dict(_ACTIVE_GAME_REGISTRIES)
 _active_games_by_uid = {}
@@ -197,7 +201,7 @@ def _sweep_finished_games(now=None):
         for code in stale_durak:
             _evict_game(code, durak_games, durak_player_games)
         stale = stale + stale_durak
-        for registry, player_map in ((pd_games, pd_player_games), (checkers_games, checkers_player_games), (bg_games, bg_player_games)):
+        for registry, player_map in ((pd_games, pd_player_games), (checkers_games, checkers_player_games), (bg_games, bg_player_games), (filler_games, filler_player_games)):
             old_codes = [code for code, game in registry.items()
                          if getattr(game, 'phase', None) == 'finished'
                          and (getattr(game, 'finished_at', 0) or getattr(game, 'created_at', 0)) <= cut]
@@ -231,7 +235,7 @@ def generate_unique_code(gen_fn: Callable[[], str], existing) -> str:
     game type's registry.
     """
     dicts = list(existing) if isinstance(existing, (list, tuple)) else [existing]
-    dicts.extend([games, pd_games, checkers_games, bg_games, durak_games])
+    dicts.extend([games, pd_games, checkers_games, bg_games, durak_games, filler_games])
     code = gen_fn()
     while any(code in d for d in dicts):
         code = gen_fn()
@@ -279,6 +283,15 @@ def _record_match_stats(game_type, game):
             return
         p1_result = "win" if game.winner == game.player1_id else "loss"
     elif game_type == "durak":
+        if game.draw:
+            p1_result = "draw"
+        elif game.winner == 1:
+            p1_result = "win"
+        elif game.winner == 2:
+            p1_result = "loss"
+        else:
+            return
+    elif game_type == "filler":
         if game.draw:
             p1_result = "draw"
         elif game.winner == 1:
@@ -1026,6 +1039,7 @@ def _handle_message_opponent(data, uid, code):
         "checkers": checkers_games,
         "backgammon": bg_games,
         "durak": durak_games,
+        "filler": filler_games,
     }
     games_dict = game_sets.get(game_type)
     if games_dict is None:
@@ -1393,6 +1407,11 @@ def _handle_active_games(data, uid, code):
             pnum = g._member(uid)
             if pnum is not None:
                 _add_active_game(games_list, game_type, game_code, g, g.is_action_player(pnum))
+        elif game_type == 'filler':
+            pnum = g.player_num(uid)
+            if pnum is not None:
+                _add_active_game(games_list, game_type, game_code, g,
+                                 g.phase == 'playing' and g.turn == pnum)
 
     try:
         offset = max(0, int(data.get('offset', 0)))
@@ -1495,6 +1514,8 @@ def _handle_resolve_code(data, uid, code):
         return {"ok": True, "game": "backgammon", "code": c}
     if c in durak_games:
         return {"ok": True, "game": "durak", "code": c}
+    if c in filler_games:
+        return {"ok": True, "game": "filler", "code": c}
     return {"ok": False, "error": "not_found"}
 
 
@@ -2249,6 +2270,96 @@ def _handle_durak_surrender(data, uid, code):
     return {"ok": True, "state": state, "needs_bot_turn": False}, pending
 
 
+# ---- Filler handlers ------------------------------------------------------
+def _handle_filler_new_solo(data, uid, code):
+    return _with_uid(uid, lambda: _do_filler_new_solo(uid))
+
+
+def _do_filler_new_solo(uid):
+    game_code = generate_unique_code(FillerGame.generate_code, filler_games)
+    game = FillerGame(game_code, uid, solo=True)
+    return _register_new_game(filler_games, filler_player_games, game, game.get_state(uid))
+
+
+def _handle_filler_new_multi(data, uid, code):
+    return _with_uid(uid, lambda: _do_filler_new_multi(uid))
+
+
+def _do_filler_new_multi(uid):
+    game_code = generate_unique_code(FillerGame.generate_code, filler_games)
+    game = FillerGame(game_code, uid)
+    game.phase = "waiting"
+    return _register_new_game(filler_games, filler_player_games, game, game.get_state(uid))
+
+
+def _handle_filler_join(data, uid, code):
+    game, err = _get_game(filler_games, code, uid, allow_join=True)
+    if err:
+        return err
+    if game.player1_id == uid:
+        return {"ok": False, "error": "cannot_join_own_game"}
+    if game.player2_id == uid:
+        return {"ok": True, "state": game.get_state(uid), "already_joined": True}
+    if game.solo or game.player2_id is not None or game.phase != "waiting":
+        return {"ok": False, "error": "full"}
+    game.player2_id = uid
+    game.phase = "playing"
+    filler_player_games[str(uid)] = code
+    _index_active_game("filler", game)
+    _mark_active(game, uid)
+    save()
+    pending = _notify_opponent(game, uid, "🟩 Соперник присоединился к Filler. Ваш ход!", "filler_join", force=True)
+    return {"ok": True, "state": game.get_state(uid)}, pending
+
+
+def _handle_filler_state(data, uid, code):
+    return _state_game(filler_games, code, uid, lambda game, viewer: game.get_state(viewer))
+
+
+def _handle_filler_move(data, uid, code):
+    game, err = _get_game(filler_games, code, uid)
+    if err:
+        return err
+    color = data.get("color")
+    if not isinstance(color, str):
+        return {"error": "invalid_color"}
+    state = game.move(uid, color)
+    if state is None:
+        return {"error": "invalid_move"}
+    _mark_active(game, uid)
+    if game.solo and game.phase == "playing" and game.turn == 2:
+        game.bot_move()
+    pending = []
+    if game.phase == "finished":
+        _record_match_stats("filler", game)
+        pending = _notify_opponent(game, uid, "🟩 Игра Filler завершена.", "filler_finished", force=True)
+    elif not game.solo:
+        pending = _notify_opponent(game, uid, "🟩 Ваш ход в Filler.", f"filler_move:{game.move_count}")
+    save()
+    result = {"ok": True, "state": game.get_state(uid)}
+    return (result, pending) if pending else result
+
+
+def _handle_filler_surrender(data, uid, code):
+    game, err = _get_game(filler_games, code, uid)
+    if err:
+        return err
+    if game.phase == "finished":
+        return {"ok": True, "state": game.get_state(uid), "already_finished": True}
+    if game.phase == "waiting":
+        _evict_game(code, filler_games, filler_player_games)
+        flush()
+        return {"ok": True, "cancelled": True}
+    state = game.surrender(uid)
+    if state is None:
+        return {"error": "invalid_surrender"}
+    _record_match_stats("filler", game)
+    _mark_active(game, uid)
+    save()
+    pending = _notify_opponent(game, uid, "🟩 Соперник сдался в Filler.", "filler_surrender", force=True)
+    return {"ok": True, "state": state}, pending
+
+
 _HANDLERS = {
     "/api/new_solo": _handle_new_solo,
     "/api/new_multi": _handle_new_multi,
@@ -2313,6 +2424,12 @@ _HANDLERS = {
     "/api/durak_end_attack": _handle_durak_end_attack,
     "/api/durak_bot_turn": _handle_durak_bot_turn,
     "/api/durak_surrender": _handle_durak_surrender,
+    "/api/filler_new_solo": _handle_filler_new_solo,
+    "/api/filler_new_multi": _handle_filler_new_multi,
+    "/api/filler_join": _handle_filler_join,
+    "/api/filler_state": _handle_filler_state,
+    "/api/filler_move": _handle_filler_move,
+    "/api/filler_surrender": _handle_filler_surrender,
 }
 
 NOTIFY_PATHS = {
@@ -2324,6 +2441,7 @@ NOTIFY_PATHS = {
     "/api/durak_join", "/api/durak_attack", "/api/durak_defend",
     "/api/durak_take", "/api/durak_end_attack", "/api/durak_bot_turn",
     "/api/durak_surrender",
+    "/api/filler_join", "/api/filler_move", "/api/filler_surrender",
 }
 
 # Endpoints whose expensive part is a CPU-bound AI search that can take up to

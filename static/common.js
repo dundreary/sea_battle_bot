@@ -182,6 +182,13 @@ const LANG = {
  rulesPokerDice: '3 броска. Отмечай кости OK, чтобы оставить. Заполни табло категориями (Пары, Стриты, Покер и т.д.), набери больше очков.',
  rulesCheckers: 'Ходи по диагонали, бей прыжком. Дойди до края — станешь дамкой (). Сними все шашки противника.',
  rulesBackgammon: 'Бросай кости и веди шашки от своего края к своему дому, затем снимай (bear-off). Первым сними все — победа.',
+ filler: 'Filler',
+ fillerSelect: 'Выберите цвет заливки', fillerYourTurn: 'Ваш ход',
+ fillerOpponentTurn: 'Ход соперника', fillerWaiting: 'Ожидаем соперника…',
+ fillerScoreYou: 'Вы', fillerScoreOpponent: 'Соперник', fillerWin: 'Вы победили!',
+ fillerLose: 'Вы проиграли', fillerDraw: 'Ничья', fillerPlayAgain: 'Играть ещё',
+ fillerSurrender: 'Завершить игру', fillerShare: 'Пригласить друга',
+ rulesFiller: 'Выбирай один из доступных цветов, кроме цветов игроков. Твоя территория захватит все соприкасающиеся клетки этого цвета. После заполнения поля побеждает тот, у кого больше клеток.',
  durak: 'Дурак',
  durakAttack: 'Атаковать',
  durakDefend: 'Отбиться',
@@ -399,6 +406,13 @@ const LANG = {
  rulesPokerDice: '3 кидки. Позначай кістки OK, щоб залишити. Заповни табло категоріями (Пари, Стріті, Покер тощо), набери більше очок.',
  rulesCheckers: 'Ходи по діагоналі, бий стрибком. Дійди до края — станеш дамкою (). Зніми всі шашки супротивника.',
  rulesBackgammon: 'Кидай кістки і веди шашки від свого краю до свого дому, потім знімай (bear-off). Першим зніми всі — перемога.',
+ filler: 'Filler',
+ fillerSelect: 'Оберіть колір заливки', fillerYourTurn: 'Ваш хід',
+ fillerOpponentTurn: 'Хід суперника', fillerWaiting: 'Очікуємо суперника…',
+ fillerScoreYou: 'Ви', fillerScoreOpponent: 'Суперник', fillerWin: 'Ви перемогли!',
+ fillerLose: 'Ви програли', fillerDraw: 'Нічия', fillerPlayAgain: 'Грати ще',
+ fillerSurrender: 'Завершити гру', fillerShare: 'Запросити друга',
+ rulesFiller: 'Обирай один із доступних кольорів, крім кольорів гравців. Твоя територія захопить усі суміжні клітини цього кольору. Коли поле заповниться, перемагає той, у кого більше клітин.',
  durak: 'Дурак',
  durakAttack: 'Атакувати',
  durakDefend: 'Відбитися',
@@ -616,6 +630,13 @@ const LANG = {
  rulesPokerDice: '3 rolls. Mark dice OK to keep them. Fill the scorecard with categories (Pairs, Straights, Poker, etc.) and score more points.',
  rulesCheckers: 'Move diagonally, capture by jumping. Reach the far row to become a King (). Capture all opponent pieces.',
  rulesBackgammon: 'Roll dice and move checkers from your edge to your home, then bear them off. First to bear off all checkers wins.',
+ filler: 'Filler',
+ fillerSelect: 'Choose a fill color',
+ fillerYourTurn: 'Your turn', fillerOpponentTurn: 'Opponent’s turn', fillerWaiting: 'Waiting for opponent…',
+ fillerScoreYou: 'You', fillerScoreOpponent: 'Opponent', fillerWin: 'You win!',
+ fillerLose: 'You lose', fillerDraw: 'Draw', fillerPlayAgain: 'Play again',
+ fillerSurrender: 'End game', fillerShare: 'Invite a friend',
+ rulesFiller: 'Choose an available color other than either player’s current color. Your territory captures every connected neighboring cell of that color. When the board is full, the player with more cells wins.',
  durak: 'Durak',
  durakAttack: 'Attack',
  durakDefend: 'Defend',
@@ -669,7 +690,7 @@ function $(id){
 function hideAllGameAreas(){
  const own=$('ownBoardWrap'); if(own && !own.classList.contains('hidden')) own.classList.add('hidden');
  const opp=$('oppBoardWrap'); if(opp && !opp.classList.contains('hidden')) opp.classList.add('hidden');
- for(const id of ['pdArea','ckArea','bgArea','dkArea']){
+ for(const id of ['pdArea','ckArea','bgArea','dkArea','fillerArea']){
   const area=$(id); if(area && area.style.display!=='none') area.style.display='none';
  }
  const _sh=$('shipHint'); if(_sh && _sh.innerHTML) _sh.innerHTML='';
@@ -677,6 +698,8 @@ function hideAllGameAreas(){
  // width (see .main.bg-mode in style.css). Any other screen taking over
  // must drop that class, or its own content would inherit the wider layout.
  const _app=$('app'); if(_app && _app.classList.contains('bg-mode')) _app.classList.remove('bg-mode');
+ if(_app && _app.classList.contains('filler-mode')) _app.classList.remove('filler-mode');
+ const _header=$('header'); if(_header && _header.classList.contains('filler-header')) _header.classList.remove('filler-header');
 }
 
 function ensureStatusFirst(){
@@ -2122,6 +2145,16 @@ async function joinByCode(code){
  $('actions').innerHTML = '';
  dkShowGame(res.state);
  startGamePoll('durak', code, dkRefreshState);
+ } else if(gameType === 'filler'){
+ const res = await api('/api/filler_join', {uid:getUid(), code});
+ if(typeof dkSeq!=='undefined' && dkSeq!==joinSeq) return;
+ if(res===null){ showRetry(t('error'), ()=>joinByCode(code)); return; }
+ if(!res || !res.ok){ setStatus(t('joinError')); return; }
+ flCode=code;
+ localStorage.setItem('fill_game',code);
+ $('actions').innerHTML='';
+ fillerOpenState(res.state);
+ startGamePoll('filler', code, fillerRefreshState);
  }
 }
 
@@ -2255,8 +2288,9 @@ function showMainMenu(){
  const sbOpp=$('sbOppHistory'); if(sbOpp) sbOpp.innerHTML='';
  bgCode=null;bgState=null;
  dkCode=null;dkState=null;
+ flCode=null;flState=null;
  stopAllPolls();
- // Note: saved game codes (sb_game/pd_game/ck_game) are intentionally
+ // Note: saved game codes (sb_game/pd_game/ck_game/fill_game) are intentionally
  // NOT cleared here anymore — quitting a game only minimizes it, so it must
  // stay resumable from the active-games bar below.
  $('pdArea').style.display='none';
@@ -2294,6 +2328,10 @@ function showMainMenu(){
  <img src="/static/durak-icon.svg" class="card-icon" alt="">
  <div class="name" style="color:var(--durak-accent)">${t('durak')}</div>
  </div>
+ <div class="game-card" ${AR} aria-label="${t('filler')}" onclick="showFiller()" style="margin-bottom:8px">
+ <img src="/static/filler-icon.svg" class="card-icon" alt="">
+ <div class="name" style="color:var(--accent-primary)">${t('filler')}</div>
+ </div>
  <div class="game-card game-card-wide" ${AR} aria-label="${t('joinTitle')}" onclick="universalJoinGame()" style="margin-bottom:8px">
  <img src="/static/mode-join.svg" class="card-icon" alt="">
  <div class="name" style="color:var(--accent-primary)">${t('joinTitle')}</div>
@@ -2321,6 +2359,8 @@ function showHelp(){
  body=t('rulesCheckers');
  } else if(game==='durak'){
  body=t('rulesDurak');
+ } else if(game==='filler'){
+ body=t('rulesFiller');
  } else {
  body=t('rulesBackgammon');
  }
@@ -2346,8 +2386,8 @@ function showHelp(){
 }
 
 // ---- Player stats (winrate + recent match history) -------------------------
-const STATS_GAME_LABEL = {sea_battle:'seaBattle', poker_dice:'pdTitle', checkers:'checkers', backgammon:'backgammon', durak:'durak'};
-const STATS_GAME_ICON = {sea_battle:'', poker_dice:'', checkers:'', backgammon:'', durak:'🃏'};
+const STATS_GAME_LABEL = {sea_battle:'seaBattle', poker_dice:'pdTitle', checkers:'checkers', backgammon:'backgammon', durak:'durak', filler:'filler'};
+const STATS_GAME_ICON = {sea_battle:'', poker_dice:'', checkers:'', backgammon:'', durak:'🃏', filler:'🟩'};
 const STATS_RESULT_LABEL = {win:'statsResWin', loss:'statsResLoss', draw:'statsResDraw'};
 
 let _lastStats=null;
@@ -2762,6 +2802,11 @@ async function fetchActiveGames(offset=0){
  var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
  html+='<div class="active-game-row" onclick="resumeDk(\''+g.code+'\')"><div class="info"><span class="label">🃏</span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
  }
+ else if(g.type==='filler'){
+ var fillerBadge=g.phase==='waiting'?t('fillerWaiting'):g.my_turn?t('fillerYourTurn'):t('fillerOpponentTurn');
+ var badge=g.phase==='playing'&&g.my_turn?'<span class="badge playing"> '+fillerBadge+'</span>':'<span class="badge"> '+fillerBadge+'</span>';
+ html+='<div class="active-game-row" onclick="resumeFiller(\''+g.code+'\')"><div class="info"><span class="label">🟩</span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
+ }
  }
  if(offset>0) html+=`<button class="btn outline" onclick="fetchActiveGames(${Math.max(0,offset-25)})">${{ru:'Назад',uk:'Назад',en:'Previous'}[lang]}</button>`;
  if(offset+res.games.length<res.total) html+=`<button class="btn outline" onclick="fetchActiveGames(${offset+25})">${{ru:'Далее',uk:'Далі',en:'Next'}[lang]}</button>`;
@@ -2784,8 +2829,9 @@ async function confirmAbandonGame(type, code){
  else if(type==='checkers') endpoint='/api/checkers_surrender';
  else if(type==='backgammon') endpoint='/api/bg_surrender';
  else if(type==='durak') endpoint='/api/durak_surrender';
+ else if(type==='filler') endpoint='/api/filler_surrender';
  if(!endpoint) return;
- const key = type==='poker_dice'?'pd_game':type==='sea_battle'?'sb_game':type==='checkers'?'ck_game':type==='durak'?'dk_game':'bg_game';
+ const key = type==='poker_dice'?'pd_game':type==='sea_battle'?'sb_game':type==='checkers'?'ck_game':type==='durak'?'dk_game':type==='filler'?'fill_game':'bg_game';
  const body={uid:getUid(), code:code};
  if(type==='durak'){
  // Never use a global dkState here: the active-games bar works after the

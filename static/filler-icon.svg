@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Filler">
+  <rect x="4" y="4" width="56" height="56" rx="10" fill="#123c2d" stroke="#a98b4a" stroke-width="2"/>
+  <g stroke="#123c2d" stroke-width="1.2">
+    <path fill="#e05a52" d="M9 9h11v10H9z"/><path fill="#7fbf6a" d="M20 9h11v10H20z"/><path fill="#e8c34a" d="M31 9h11v10H31z"/><path fill="#5aa9e6" d="M42 9h11v10H42z"/>
+    <path fill="#9b7bc4" d="M9 19h11v10H9z"/><path fill="#333e38" d="M20 19h11v10H20z"/><path fill="#e05a52" d="M31 19h11v10H31z"/><path fill="#7fbf6a" d="M42 19h11v10H42z"/>
+    <path fill="#e8c34a" d="M9 29h11v10H9z"/><path fill="#5aa9e6" d="M20 29h11v10H20z"/><path fill="#9b7bc4" d="M31 29h11v10H31z"/><path fill="#333e38" d="M42 29h11v10H42z"/>
+    <path fill="#7fbf6a" d="M9 39h11v10H9z"/><path fill="#e8c34a" d="M20 39h11v10H20z"/><path fill="#e05a52" d="M31 39h11v10H31z"/><path fill="#5aa9e6" d="M42 39h11v10H42z"/>
+    <path fill="#9b7bc4" d="M9 49h11v7H9z"/><path fill="#333e38" d="M20 49h11v7H20z"/><path fill="#7fbf6a" d="M31 49h11v7H31z"/><path fill="#e8c34a" d="M42 49h11v7H42z"/>
+  </g>
+  <circle cx="14.5" cy="14" r="4.3" fill="none" stroke="#f4ead2" stroke-width="1.4"/>
+  <circle cx="47.5" cy="52.5" r="4.3" fill="none" stroke="#f4ead2" stroke-width="1.4"/>
+</svg>

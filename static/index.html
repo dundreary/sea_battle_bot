@@ -14,6 +14,7 @@
 <link rel="preload" as="image" href="/static/checkers-icon.svg">
 <link rel="preload" as="image" href="/static/backgammon-icon.svg">
 <link rel="preload" as="image" href="/static/durak-icon.svg">
+<link rel="preload" as="image" href="/static/filler-icon.svg">
 <link rel="preload" as="image" href="/static/mode-join.svg">
 <script>setTimeout(function(){if(!window.Telegram?.WebApp && /tgWebAppData=/.test(location.hash+location.search)){var s=document.getElementById('status');if(s)s.textContent='Не удалось загрузить Telegram. Откройте игру заново.';}},8000);</script>
 <script async src="https://telegram.org/js/telegram-web-app.js" onload="window.__sbTelegramSdkReady?.()" onerror="document.documentElement.dataset.telegramSdkError='1';window.__sbTelegramSdkFailed?.()"></script>
@@ -67,6 +68,17 @@
  <div id="dkHand"></div>
  <div class="btn-row" id="dkActions"></div>
  </div>
+ <section id="fillerArea" class="filler-screen" style="display:none" aria-label="Filler">
+  <div class="filler-top"><strong>Filler</strong><span id="fillerTurn" aria-live="polite"></span></div>
+  <div class="filler-scores">
+   <div><span id="fillerScoreYouLabel">Вы</span><strong id="fillerScoreMe">01</strong></div>
+   <div><span id="fillerScoreOppLabel">Соперник</span><strong id="fillerScoreOpp">01</strong></div>
+  </div>
+  <div class="filler-field"><div id="fillerBoard" class="filler-grid" role="img" aria-label="Filler board, 8 by 7"></div></div>
+  <div id="fillerActions" class="filler-actions"></div>
+  <div id="fillerPicker" class="filler-picker" role="group" aria-label="Choose a fill color"></div>
+  <p id="fillerHint" class="filler-hint"></p>
+ </section>
  </div>
 
 
@@ -74,6 +86,7 @@
 <script defer src="/static/checkers.js?v=__ASSET_VERSION__"></script>
 <script defer src="/static/backgammon.js?v=__ASSET_VERSION__"></script>
 <script defer src="/static/durak.js?v=__ASSET_VERSION__"></script>
+<script defer src="/static/filler.js?v=__ASSET_VERSION__"></script>
 <script defer src="/static/common.js?v=__ASSET_VERSION__"></script>
 </body>
 </html>

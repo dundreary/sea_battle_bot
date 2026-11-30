@@ -178,8 +178,8 @@ async function bgShowGame(st, keepSelection=false){
   const unseen=events.filter(e=>e.id>_bgEventCursor);
   if(unseen.length)_bgEventCursor=unseen[unseen.length-1].id;
   // Polling can accumulate a complete turn while the client was backgrounded.
-  // Replay only the most recent four events and keep the total pause under
-  // roughly one second so stale history cannot block the current board.
+  // Replay only the most recent four events so stale history cannot block
+  // the current board; pauses let the player follow each opponent move.
   const opponentEvents=unseen.filter(e=>e.actor!==st.my_color).slice(-4);
   if(opponentEvents.length){
    _bgPlaying=true;
@@ -194,7 +194,8 @@ async function bgShowGame(st, keepSelection=false){
      if(event.kind==='roll') _bgLastDiceSig=(event.dice||[]).join(',');
      $('bgActions').innerHTML='';
      setStatus({ru:'Ход соперника…',uk:'Хід суперника…',en:'Opponent’s turn…'}[lang],'');
-     await _aiDelay(event.kind==='roll'?350:250);
+     // Keep each opponent move on screen long enough to follow the route.
+     await _aiDelay(event.kind==='roll'?450:650);
     }
    }finally{_bgPlaying=false;}
    if(bgCode!==code){const next=_bgPendingState;_bgPendingState=null;if(next && next.code===bgCode) bgShowGame(next);return;}

@@ -177,6 +177,32 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
    turns green (no border, no glow) when unlocked. */
 .top-btn.lock-btn.strip-unlocked{border:none;box-shadow:none;animation:none;color:#43d17a}
 .main{flex:1;width:100%;max-width:680px;padding:8px 12px 80px;display:flex;flex-direction:column;align-items:center;position:relative;padding-top:40px}
+.main.filler-mode{max-width:100%;min-height:calc(100vh - 56px);background:#123c2d;padding:8px 12px 32px;color:#f4ead2}
+.main.filler-mode~footer{background:#123c2d;border-color:#a98b4a}
+.header.filler-header{background:#123c2d;border-bottom:1px solid #a98b4a}
+.filler-screen{width:100%;max-width:440px;color:#f4ead2}
+.filler-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 2px 10px;font-size:15px}
+.filler-top strong{font-size:18px;color:#f4ead2}
+.filler-top span{font-size:12px;color:#e6d2a0}
+.filler-scores{display:flex;gap:8px;margin:0 0 12px}
+.filler-scores>div{flex:1;display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:#164a38;border:1px solid #a98b4a;border-radius:6px;color:#f4ead2;font-size:13px}
+.filler-scores strong{font-variant-numeric:tabular-nums;font-size:17px;color:#f4ead2}
+.filler-field{width:100%;background:#164a38;border:2px solid #a98b4a;border-radius:10px;padding:8px}
+.filler-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(7,minmax(0,1fr));width:100%;aspect-ratio:8/7;overflow:hidden;border-radius:3px}
+.filler-cell{min-width:0;min-height:0;transition:background-color 180ms ease}
+.filler-cell.owned{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.filler-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
+.filler-actions .btn{flex:1 1 140px;max-width:220px;font-size:14px;padding:11px 10px}
+.filler-result{width:100%;text-align:center;font-weight:700;font-size:18px;color:#f4ead2;padding:6px}
+.filler-opponent-label{align-self:center;color:#e6d2a0;font-size:12px}
+.filler-picker{display:flex;justify-content:center;align-items:center;gap:10px;margin:14px auto 0}
+.filler-chip{width:38px;height:38px;flex:0 1 38px;padding:0;border-radius:50%;border:2px solid rgba(0,0,0,.35);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25),0 2px 4px rgba(0,0,0,.45);cursor:pointer;touch-action:manipulation;transition:transform 120ms ease,opacity 120ms ease}
+.filler-chip:not(:disabled):active{transform:scale(.9)}
+.filler-chip:disabled{opacity:.35;filter:grayscale(.3);cursor:default}
+.filler-chip.current-color:disabled{box-shadow:inset 0 0 0 2px rgba(255,255,255,.38),0 0 0 1px #c8a24a}
+.filler-chip:focus-visible{outline:3px solid #f4ead2;outline-offset:3px}
+.filler-hint{min-height:20px;text-align:center;margin:8px 0 0;font-size:12px;font-weight:600;color:#d7c395}
+@media(max-width:380px){.filler-picker{gap:7px}.filler-chip{width:34px;height:34px;flex-basis:34px}.filler-scores>div{padding:6px 8px;font-size:12px}}
 /* Backgammon: the board is 24 thin points wide, not a single square, so it
    needs the full screen width to stay comfortable to tap on a phone. This
    class (toggled by bgShowGame/showBackgammon) drops .main's side gutters
@@ -312,7 +338,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .pd-dot-die{width:min(52px,14vw);height:min(52px,14vw);aspect-ratio:1;flex-shrink:0;box-sizing:border-box;background:linear-gradient(135deg,var(--bg-board),var(--bg-board-alt));border-radius:12px;display:grid;grid-template-rows:1fr 1fr 1fr;grid-template-columns:1fr 1fr 1fr;padding:0;cursor:pointer;transition:transform 120ms ease, opacity 120ms ease, border-color 120ms ease;user-select:none;position:relative;overflow:hidden;transform-origin:center center;box-shadow:0 10px 22px rgba(0,0,0,.45),inset 0 2px 5px rgba(255,255,255,.1),inset 0 -3px 7px rgba(0,0,0,.12);border:1px solid var(--border-color)}
 .pd-dot-die .dot{width:9px;height:9px;background:radial-gradient(circle at 30% 22%,var(--accent-primary-light),var(--accent-primary) 55%,var(--accent-primary-alt) 100%);border-radius:50%;justify-self:center;align-self:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
 .pd-dot-die.kept{box-shadow:0 0 0 3px var(--accent-primary-light),0 0 14px rgba(0,208,132,.25),inset 0 2px 4px rgba(255,255,255,.1),inset 0 -3px 6px rgba(0,0,0,.1);background:linear-gradient(135deg,var(--bg-board),var(--bg-board-alt))}
-.pd-dot-die.opponent-result{outline:3px solid #d4ae50;outline-offset:2px;filter:drop-shadow(0 0 4px rgba(212,174,80,.5))}
+.pd-dot-die.opponent-result{box-shadow:0 0 0 3px var(--accent-primary-light),0 0 14px rgba(0,208,132,.25),inset 0 2px 4px rgba(255,255,255,.1),inset 0 -3px 6px rgba(0,0,0,.1);background:linear-gradient(135deg,var(--bg-board),var(--bg-board-alt))}
 .pd-dot-die.discarded{opacity:.38;filter:grayscale(.6)}
 .pd-dot-die.discarded::after{content:'';position:absolute;top:-8px;right:-4px;font-size:13px;line-height:1;color:var(--color-miss,#7fd)}
 .pd-opp-history{margin:6px auto 4px;width:100%;max-width:340px;text-align:center}

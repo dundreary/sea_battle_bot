@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 import time
 import copy
 
-GAME_TYPES = ("sea_battle", "poker_dice", "checkers", "backgammon", "durak")
+GAME_TYPES = ("sea_battle", "poker_dice", "checkers", "backgammon", "durak", "filler")
 
 # Keep enough history to be genuinely useful without letting a very active
 # player's record grow without bound.
@@ -119,7 +119,8 @@ def reset_stats(uid) -> None:
                     "poker_dice": {"wins": 0, "losses": 0, "draws": 0},
                     "checkers": {"wins": 0, "losses": 0, "draws": 0},
                     "backgammon": {"wins": 0, "losses": 0, "draws": 0},
-                    "durak": {"wins": 0, "losses": 0, "draws": 0}},
+                    "durak": {"wins": 0, "losses": 0, "draws": 0},
+                    "filler": {"wins": 0, "losses": 0, "draws": 0}},
         "history": [],
     }
 
