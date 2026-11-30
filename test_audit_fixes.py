@@ -1628,17 +1628,18 @@ else:
         self.assertEqual(score_for_category([], 'full_house'), 0)
         self.assertEqual(evaluate([])['score'], 0)
 
-    def test_long2_bar_checker_can_reenter(self):
-        from backgammon import legal_moves_for_die, apply_move, BLACK, WHITE
+    def test_long2_direct_move_cannot_hit_opponent_checker(self):
+        from backgammon import apply_move, WHITE
         board = [0] * 24
         board[15] = 1
         board[14] = -1
         bar = [0, 0]
         off = [0, 0]
-        head_black = apply_move(board, 0, bar, off, WHITE, 15, 14, 'long2')
-        self.assertEqual(bar[1], 1)
-        self.assertEqual(legal_moves_for_die(board, head_black, bar, off,
-                                             BLACK, 1, 'long2'), [(-1, 23)])
+        with self.assertRaises(ValueError):
+            apply_move(board, 0, bar, off, WHITE, 15, 14, 'long2')
+        self.assertEqual(board[15], 1)
+        self.assertEqual(board[14], -1)
+        self.assertEqual(bar, [0, 0])
 
     def test_long_variants_use_opening_roll_as_first_dice(self):
         from backgammon import BackgammonGame
@@ -1694,12 +1695,12 @@ else:
         self.assertIn((20, 19), legal_moves_for_die(
             board, 0, [0, 0], [0, 0], BLACK, 1, 'long2'))
 
-    def test_long2_single_opponent_checker_remains_a_legal_hit(self):
+    def test_long2_single_opponent_checker_cannot_be_hit(self):
         from backgammon import legal_moves_for_die, WHITE
         board = [0] * 24
         board[19] = -1
         board[20] = 1
-        self.assertIn((20, 19), legal_moves_for_die(
+        self.assertNotIn((20, 19), legal_moves_for_die(
             board, 0, [0, 0], [0, 0], WHITE, 1, 'long2'))
 
     def test_fresh_backgammon_roll_clears_old_undo_snapshot(self):

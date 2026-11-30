@@ -534,8 +534,8 @@ function bgRenderActions(st){
  const el=$('bgActions');
  el.className='btn-col';
  let html='';
- if(st.phase==='playing'&& !st.solo && !st.opponent_joined){
- setStatus({ru:'Ожидание друга...',uk:'Очікування друга...',en:'Waiting for opponent...'}[lang],'');
+ if(!st.solo && !st.opponent_joined && (st.phase==='waiting'||st.phase==='playing')){
+ setStatus(t('bgWaiting'),'');
  html+=`<div class="btn-row"><button class="btn primary" onclick="shareBgGame()">${t('inviteFriend')}</button></div>`;
  }else if(st.my_turn && st.phase==='playing'){
  setStatus(t('bgYourTurn'),'battle');

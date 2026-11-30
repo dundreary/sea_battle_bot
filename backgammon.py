@@ -120,7 +120,7 @@ def legal_moves_for_die(board: List[int], head_black: int, bar: List[int], off: 
     def available(point: int) -> bool:
         if not _opp_at(board, head_black, point, player, variant):
             return True
-        return variant in ('short', 'long2') and abs(board[point]) == 1
+        return variant == 'short' and abs(board[point]) == 1
 
     if bar[bar_idx] > 0:
         if variant == 'long':
@@ -204,13 +204,20 @@ def apply_move(board: List[int], head_black: int, bar: List[int], off: List[int]
 
     Returns the (possibly updated) head_black value.
     """
+    # A long-narde point occupied by the opponent is blocked. Guard the
+    # mutator too, so an invalid direct call cannot silently erase checkers
+    # in the compact signed-board representation.
+    if (to_idx >= 0 and variant != 'short' and
+            _opp_at(board, head_black, to_idx, player, variant)):
+        raise ValueError('cannot land on an opponent checker in long narde')
+
     bar_idx = 0 if player == WHITE else 1
     opp_bar_idx = 1 if player == WHITE else 0
     off_idx = 0 if player == WHITE else 1
 
     if from_idx == -1:
         bar[bar_idx] -= 1
-        if _opp_at(board, head_black, to_idx, player, variant):
+        if variant == 'short' and _opp_at(board, head_black, to_idx, player, variant):
             bar[opp_bar_idx] += 1
             board[to_idx] = 0
         board[to_idx] += player
@@ -237,7 +244,7 @@ def apply_move(board: List[int], head_black: int, bar: List[int], off: List[int]
             head_black += 1
         return head_black
 
-    if _opp_at(board, head_black, to_idx, player, variant):
+    if variant == 'short' and _opp_at(board, head_black, to_idx, player, variant):
         bar[opp_bar_idx] += 1
         board[to_idx] = 0
     board[to_idx] += player
@@ -663,17 +670,37 @@ class BackgammonGame(BaseGame):
                                   (self._turn_paths() if paths is None else paths)))
 
     def _combined_paths(self, sequences=None):
-        """Continuous legal moves of one checker, including bearing off."""
+        """Continuous legal moves of one checker, preferring a route that hits.
+
+        The same checker can sometimes reach the same final point in either
+        die order. Keep the order that captures more blots so the compact
+        source-to-destination action does not silently discard a legal hit.
+        """
         paths = {}
+        path_rank = {}
+        opp_bar_idx = 0 if self.turn == BLACK else 1
         for sequence in self._turn_paths() if sequences is None else sequences:
             start = sequence[0][1][0]
             previous = sequence[0][1][1]
+            board = self.board[:]
+            head_black = self.head_black
+            bar = self.bar[:]
+            off = self.off[:]
+            hits = 0
             for end in range(1, len(sequence)):
                 _, (src, dst) = sequence[end]
                 if previous < 0 or src != previous:
                     break
+                before = bar[opp_bar_idx]
+                head_black = apply_move(board, head_black, bar, off, self.turn,
+                                        src, dst, self.variant)
+                hits += bar[opp_bar_idx] - before
                 previous = dst
-                paths.setdefault((start, dst), sequence[:end+1])
+                key = (start, dst)
+                rank = (hits, end + 1)
+                if key not in path_rank or rank > path_rank[key]:
+                    paths[key] = sequence[:end+1]
+                    path_rank[key] = rank
         return paths
 
     def _legal_for_die(self, die_val):
@@ -900,23 +927,37 @@ class BackgammonGame(BaseGame):
         self.last_roller = BLACK
         self.last_move = []
         self._record_visual_event('roll')
-        expert = self.difficulty >= 4
         while self.used_dice < len(self.dice):
-            die_val = self.dice[self.used_dice]
-            choices = self._turn_choices()
-            choice = max(choices, key=lambda item: evaluate_move(self.board, self.head_black, self.bar, self.off, BLACK, item[1][0], item[1][1], self.variant)) if choices else None
-            if expert:
-                for candidate_die in dict.fromkeys(die for die, _ in choices):
-                    candidate = self._choose_expert_move(candidate_die)
-                    if (candidate_die, candidate) in choices:
-                        choice = (candidate_die, candidate)
-                        break
-            mv = choice[1] if choice else None
-            if mv is None:
+            paths = self._turn_paths()
+            if not paths:
                 break
-            f, t = mv
-            self._make_single_move(f, t)
-            self.last_move.append((f, t))
+
+            def path_score(path):
+                board = self.board[:]
+                head_black = self.head_black
+                bar = self.bar[:]
+                off = self.off[:]
+                captures = 0
+                positional = 0
+                for _, (src, dst) in path:
+                    positional += evaluate_move(board, head_black, bar, off,
+                                               BLACK, src, dst, self.variant)
+                    before = bar[0]  # player 1 is WHITE, the bot's opponent
+                    head_black = apply_move(board, head_black, bar, off,
+                                            BLACK, src, dst, self.variant)
+                    captures += bar[0] - before
+                if self.difficulty >= 4:
+                    positional += _expert_board_score(board, head_black, bar, off,
+                                                      BLACK, self.variant) * 0.1
+                return captures * 1000 + positional
+
+            # Evaluate complete legal routes. A greedy per-die choice could
+            # consume the 5 first and miss a blot that is hit by 2 then 5.
+            best_path = max(paths, key=path_score)
+            for _, (src, dst) in best_path:
+                if not self._make_single_move(src, dst):
+                    break
+                self.last_move.append((src, dst))
 
     def pass_turn(self, uid: int) -> Optional[Dict]:
         color = self.player_color(uid)
