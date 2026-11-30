@@ -1754,10 +1754,12 @@ check(filler_joined.get("ok") and filler_joined["state"]["phase"] == "playing"
       "Filler invitation code resolves and starts a multiplayer game")
 _filler_src = Path("static/filler.js").read_text(encoding="utf-8")
 check('repeat(8,minmax(0,1fr))' in css_content
-      and '.main.filler-mode{max-width:100%;min-height:calc(100vh - 56px);background:#102033' in css_content
+      and '.main.filler-mode{max-width:100%;min-height:calc(100vh - 56px);background:linear-gradient(160deg,#f2f2f2,#c9c9c9)' in css_content
       and '#164a38' in css_content
-      and '2px solid #a98b4a' in css_content
-      and '.filler-chip{width:38px;height:38px;flex:0 1 38px;padding:0;border-radius:4px' in css_content
+      and '.filler-scores>div{flex:1;display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:#164a38;border:0;' in css_content
+      and '.filler-field{width:100%;background:#164a38;border:0;' in css_content
+      and '.filler-chip{width:38px;height:38px;flex:0 1 38px;padding:0;border-radius:4px;border:0;outline:none;box-shadow:none;' in css_content
+      and '.filler-chip:focus-visible{outline:none}' in css_content
       and '.filler-picker{display:flex;justify-content:center;align-items:center;gap:8px;margin:auto auto 0' in css_content
       and "fillerOpenState(res.state)" in _filler_src
       and "available_colors" in _filler_src,
