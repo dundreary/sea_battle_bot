@@ -177,10 +177,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
    turns green (no border, no glow) when unlocked. */
 .top-btn.lock-btn.strip-unlocked{border:none;box-shadow:none;animation:none;color:#43d17a}
 .main{flex:1;width:100%;max-width:680px;padding:8px 12px 80px;display:flex;flex-direction:column;align-items:center;position:relative;padding-top:40px}
-.main.filler-mode{max-width:100%;min-height:calc(100vh - 56px);background:#123c2d;padding:8px 12px 32px;color:#f4ead2}
-.main.filler-mode~footer{background:#123c2d;border-color:#a98b4a}
-.header.filler-header{background:#123c2d;border-bottom:1px solid #a98b4a}
-.filler-screen{width:100%;max-width:440px;color:#f4ead2}
+.main.filler-mode{max-width:100%;min-height:calc(100vh - 56px);background:#102033;padding:8px 12px 32px;color:#f4ead2}
+.main.filler-mode~footer{background:#102033;border-color:#a98b4a}
+.header.filler-header{background:#102033;border-bottom:1px solid #a98b4a}
+.filler-screen{display:flex;flex:1;flex-direction:column;width:100%;max-width:440px;min-height:0;color:#f4ead2}
 .filler-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 2px 10px;font-size:15px}
 .filler-top strong{font-size:18px;color:#f4ead2}
 .filler-top span{font-size:12px;color:#e6d2a0}
@@ -195,8 +195,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .filler-actions .btn{flex:1 1 140px;max-width:220px;font-size:14px;padding:11px 10px}
 .filler-result{width:100%;text-align:center;font-weight:700;font-size:18px;color:#f4ead2;padding:6px}
 .filler-opponent-label{align-self:center;color:#e6d2a0;font-size:12px}
-.filler-picker{display:flex;justify-content:center;align-items:center;gap:10px;margin:14px auto 0}
-.filler-chip{width:38px;height:38px;flex:0 1 38px;padding:0;border-radius:50%;border:2px solid rgba(0,0,0,.35);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25),0 2px 4px rgba(0,0,0,.45);cursor:pointer;touch-action:manipulation;transition:transform 120ms ease,opacity 120ms ease}
+.filler-picker{display:flex;justify-content:center;align-items:center;gap:8px;margin:auto auto 0;padding-top:12px}
+.filler-chip{width:38px;height:38px;flex:0 1 38px;padding:0;border-radius:4px;border:2px solid rgba(0,0,0,.35);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25),0 2px 4px rgba(0,0,0,.45);cursor:pointer;touch-action:manipulation;transition:transform 120ms ease,opacity 120ms ease}
 .filler-chip:not(:disabled):active{transform:scale(.9)}
 .filler-chip:disabled{opacity:.35;filter:grayscale(.3);cursor:default}
 .filler-chip.current-color:disabled{box-shadow:inset 0 0 0 2px rgba(255,255,255,.38),0 0 0 1px #c8a24a}

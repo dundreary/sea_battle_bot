@@ -1732,8 +1732,14 @@ filler_new = unwrap(api._handle_filler_new_solo({}, 8801, None))
 filler_game = api.filler_games[filler_new["code"]]
 check(len(filler_game.board) == 56 and len(filler_game.owners) == CELL_COUNT
       and COLOR_HEX == {"red": "#e05a52", "green": "#7fbf6a", "yellow": "#e8c34a",
-                        "blue": "#5aa9e6", "purple": "#9b7bc4", "dark": "#333e38"},
+                        "blue": "#5aa9e6", "purple": "#6f529b", "dark": "#333e38"}
+      and filler_game.owners[48] == 1 and filler_game.owners[7] == 2,
       "Filler creates a 8x7 board with six configured colors")
+check(all(filler_game.board[i] != filler_game.board[i + 1]
+          for i in range(CELL_COUNT) if i % 8 < 7)
+      and all(filler_game.board[i] != filler_game.board[i + 8]
+              for i in range(CELL_COUNT - 8)),
+      "Filler random board has no matching orthogonal neighbors")
 filler_color = filler_game.legal_colors(1)[0]
 filler_state = unwrap(api._handle_filler_move(
     {"code": filler_new["code"], "color": filler_color}, 8801, filler_new["code"]))
@@ -1748,8 +1754,11 @@ check(filler_joined.get("ok") and filler_joined["state"]["phase"] == "playing"
       "Filler invitation code resolves and starts a multiplayer game")
 _filler_src = Path("static/filler.js").read_text(encoding="utf-8")
 check('repeat(8,minmax(0,1fr))' in css_content
-      and '#123c2d' in css_content and '#164a38' in css_content
+      and '.main.filler-mode{max-width:100%;min-height:calc(100vh - 56px);background:#102033' in css_content
+      and '#164a38' in css_content
       and '2px solid #a98b4a' in css_content
+      and '.filler-chip{width:38px;height:38px;flex:0 1 38px;padding:0;border-radius:4px' in css_content
+      and '.filler-picker{display:flex;justify-content:center;align-items:center;gap:8px;margin:auto auto 0' in css_content
       and "fillerOpenState(res.state)" in _filler_src
       and "available_colors" in _filler_src,
       "Filler UI uses the approved board palette and server-provided legal colors")

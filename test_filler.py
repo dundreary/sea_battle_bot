@@ -1,5 +1,6 @@
 """Engine and API coverage for the server-authoritative Filler game."""
 import os
+import random
 import unittest
 from unittest.mock import patch
 
@@ -31,10 +32,25 @@ class FillerEngineTests(unittest.TestCase):
         game = self.game()
         self.assertEqual(len(game.board), CELL_COUNT)
         self.assertEqual(len(game.owners), CELL_COUNT)
-        self.assertEqual(set(game.board), set(COLOR_IDS))
-        self.assertEqual((game.owners[0], game.owners[-1]), (1, 2))
+        self.assertTrue(set(game.board).issubset(set(COLOR_IDS)))
+        player_base = 6 * 8
+        opponent_base = 7
+        self.assertEqual((game.owners[player_base], game.owners[opponent_base]), (1, 2))
         self.assertNotEqual(game.player_colors[1], game.player_colors[2])
         self.assertEqual(game.get_state(1001)["scores"], {"mine": 1, "opponent": 1})
+
+    def test_random_boards_have_no_equal_orthogonal_neighbors(self):
+        boards = [FillerGame("SEED%02d" % seed, 1001,
+                             rng=random.Random(seed)).board for seed in range(12)]
+        for board in boards:
+            for row in range(7):
+                for col in range(8):
+                    index = row * 8 + col
+                    if col < 7:
+                        self.assertNotEqual(board[index], board[index + 1])
+                    if row < 6:
+                        self.assertNotEqual(board[index], board[index + 8])
+        self.assertGreater(len({tuple(board) for board in boards}), 1)
 
     def test_move_claims_connected_color_only_and_alternates_turn(self):
         game = self.game()

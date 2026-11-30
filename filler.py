@@ -15,7 +15,7 @@ COLOR_HEX = {
     "green": "#7fbf6a",
     "yellow": "#e8c34a",
     "blue": "#5aa9e6",
-    "purple": "#9b7bc4",
+    "purple": "#6f529b",
     "dark": "#333e38",
 }
 
@@ -33,7 +33,7 @@ def _neighbors(index):
 
 
 class FillerGame(BaseGame):
-    """Two-player color-flood game. Player 1 starts at top-left."""
+    """Two-player color-flood game. Player 1 starts at bottom-left."""
 
     def __init__(self, code, player1_id, player2_id=None, solo=False, difficulty=2,
                  rng=None):
@@ -41,13 +41,34 @@ class FillerGame(BaseGame):
             player2_id = 0
         super().__init__(code, player1_id, player2_id, solo, difficulty)
         rng = rng or random
-        self.board = [rng.choice(COLOR_IDS) for _ in range(CELL_COUNT)]
-        self.board[0] = rng.choice(COLOR_IDS)
-        self.board[-1] = rng.choice(tuple(c for c in COLOR_IDS if c != self.board[0]))
+        self.board = []
+        for index in range(CELL_COUNT):
+            row, col = divmod(index, WIDTH)
+            forbidden = set()
+            if col:
+                forbidden.add(self.board[index - 1])
+            if row:
+                forbidden.add(self.board[index - WIDTH])
+            choices = tuple(color for color in COLOR_IDS if color not in forbidden)
+            self.board.append(rng.choice(choices))
+
+        # The player's base is the lower-left cell; the opponent starts in
+        # the opposite upper-right corner. Keep both base colors distinct
+        # without breaking the no-equal-neighbours board rule.
+        player_base = (HEIGHT - 1) * WIDTH
+        opponent_base = WIDTH - 1
+        if self.board[player_base] == self.board[opponent_base]:
+            opponent_neighbors = (opponent_base - 1, opponent_base + WIDTH)
+            choices = tuple(
+                color for color in COLOR_IDS
+                if color != self.board[player_base]
+                and all(self.board[neighbor] != color for neighbor in opponent_neighbors)
+            )
+            self.board[opponent_base] = rng.choice(choices)
         self.owners = [0] * CELL_COUNT
-        self.owners[0] = 1
-        self.owners[-1] = 2
-        self.player_colors = {1: self.board[0], 2: self.board[-1]}
+        self.owners[player_base] = 1
+        self.owners[opponent_base] = 2
+        self.player_colors = {1: self.board[player_base], 2: self.board[opponent_base]}
         self.turn = 1
         self.phase = "playing" if solo else "waiting"
         self.winner = None
