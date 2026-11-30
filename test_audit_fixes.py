@@ -918,7 +918,8 @@ persist._dirty = True
 main.main()
 '''
         env = dict(os.environ, BOT_TOKEN='test',
-                   PYTHONPATH='.agent_artifacts/deps:.', FLUSH_MARKER=marker)
+                   PYTHONPATH=os.pathsep.join(['.'] + [p for p in sys.path if p]),
+                   FLUSH_MARKER=marker)
         process = subprocess.Popen([sys.executable, '-c', code], env=env,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
