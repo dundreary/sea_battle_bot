@@ -507,7 +507,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .bg-die.used::after{opacity:.2}
 .bg-die.rolling{animation:bgDieAppear 0.45s ease-out forwards}
 /* Faces cycle once, for the same 0.45s as the fade-in, instead of looping until JS stops it. */
-.bg-die.rolling .pd-faces{animation:pdFaceCycle .45s steps(6) 1}
+.bg-die.rolling .pd-faces{animation:pdFaceCycle .6s steps(6) 1}
 /* Calm appearance: the die fades in and rises slightly into place — no spin,
  no off-screen flight. Reads as a clean, premium settle. */
 @keyframes bgDieAppear{
@@ -771,7 +771,6 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .bg-bar-summary:has(.bg-center-dice) .bg-bar-item.empty{display:none}
 .bg-center-dice{display:flex;flex-wrap:nowrap;gap:7px;margin:0;align-items:center;justify-content:center}
 .bg-center-dice .bg-die,.bg-mode .bg-center-dice .bg-die{width:29px;height:29px;font-size:24px;line-height:1;border-radius:5px;box-shadow:0 2px 3px #0006;flex:none}
-.bg-center-dice .bg-die.rolling{animation:bgDiceTumble 1s ease-in-out both}
 .bg-bar-summary .bg-bear-off{min-height:34px;margin:0;padding:0 8px;font-size:12px}
 @keyframes bgDiceTumble{0%{transform:translateY(-7px) rotate(0deg);opacity:.4}30%{transform:translateY(0) rotate(300deg);opacity:1}50%{transform:translateY(0) rotate(300deg)}80%{transform:translateY(-3px) rotate(650deg)}100%{transform:translateY(0) rotate(720deg);opacity:1}}
 @media (prefers-reduced-motion:reduce){.bg-center-dice .bg-die.rolling{animation:none!important}}
@@ -783,7 +782,8 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .bg-bar-summary,.bg-bar-summary:has(.bg-bear-off),.bg-bar-summary.has-checkers{height:56px}
 .bg-center-dice .pd-dot-die,.bg-mode .bg-center-dice .pd-dot-die{width:clamp(30px,9vw,40px);height:clamp(30px,9vw,40px);background:linear-gradient(135deg,#f8ecd5,#d9bf95);border:1px solid #b8975f;border-radius:9px;box-shadow:0 3px 6px #0006,inset 0 1px 3px #ffffff80}
 .bg-center-dice .opponent-roll{border:0!important;box-shadow:none!important}
-.bg-center-dice .pd-dot-die.rolling{animation:pdSpin .45s linear 1}
+/* One motion only: the faces tumble (same as the waiting dice); no rotation, no fade. */
+.bg-center-dice .pd-dot-die.rolling{animation:none}
 .bg-center-dice .pd-face .dot{width:clamp(5px,1.5vw,7px);height:clamp(5px,1.5vw,7px);background:#50382d}
 .bg-bar-item .bg-bar-chip{width:18px;height:18px}
 .bg-bar-item .bg-bar-chip+.bg-bar-chip{margin-left:-6px}

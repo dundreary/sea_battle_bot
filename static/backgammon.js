@@ -6,8 +6,8 @@ let _bgRefreshing=false;
 let _bgLastDiceSig='';
 let _bgEventCode=null, _bgEventCursor=null, _bgPlaying=false, _bgPendingState=null;
 let _bgDieTimers=[];
-let _bgBotRunning=false, _bgAutoPassTimer=null;
-const BG_ROLL_DWELL_MS=1100, BG_MOVE_DWELL_MS=300, BG_FLIGHT_MS=450;
+let _bgBotRunning=false, _bgAutoPassTimer=null, _bgWaitSince=0;
+const BG_ROLL_DWELL_MS=1100, BG_LAND_DWELL_MS=700, BG_MIN_TUMBLE_MS=700, BG_MOVE_DWELL_MS=300, BG_FLIGHT_MS=450;
 
 const BG_CHECKER_COLORS = {1:'white',[-1]:'black'};
 
@@ -189,11 +189,21 @@ async function bgShowGame(st, keepSelection=false){
    try{
     for(const event of opponentEvents){
      if(bgCode!==code) break;
+     // The bot's dice were already tumbling while the server thought: let them
+     // tumble a little longer, then land on the result without a second spin.
+     let fromWait=false;
+     if(event.kind==='roll' && _bgWaitSince){
+      fromWait=true;
+      const left=BG_MIN_TUMBLE_MS-(performance.now()-_bgWaitSince);
+      _bgWaitSince=0;
+      if(left>0) await _aiDelay(left);
+      if(bgCode!==code) break;
+     }
      // Measure where the checker is now, redraw, then fly a copy to its new point.
      const flight=(event.kind==='move' && event.move)?bgPrepareFlight(event.move[0],event.actor):null;
      const view={...st,board:event.board,bar:event.bar,off:event.off,head_black:event.head_black,
       my_turn:false,legal_moves:[],last_move:event.move?[event.move]:[],last_roller:event.actor,_displayDice:event.dice,
-      _animateDice:event.kind==='roll'};
+      _animateDice:event.kind==='roll' && !fromWait};
      bgRenderBoard(view);
      if(event.kind==='roll') _bgLastDiceSig=(event.dice||[]).slice().sort((a,b)=>a-b).join(',');
      $('bgActions').innerHTML='';
@@ -202,7 +212,7 @@ async function bgShowGame(st, keepSelection=false){
      if(flight) await bgRunFlight(flight,event.move[1]);
      if(event.kind==='move'){ try{tone(620,0.07,'square',0.09);}catch(e){} }
      // Keep the roll and each move on screen long enough to follow them.
-     await _aiDelay(event.kind==='roll'?BG_ROLL_DWELL_MS:BG_MOVE_DWELL_MS);
+     await _aiDelay(event.kind==='roll'?(fromWait?BG_LAND_DWELL_MS:BG_ROLL_DWELL_MS):BG_MOVE_DWELL_MS);
     }
    }finally{_bgPlaying=false;}
    if(bgCode!==code){const next=_bgPendingState;_bgPendingState=null;if(next && next.code===bgCode) bgShowGame(next);return;}
@@ -215,6 +225,7 @@ async function bgShowGame(st, keepSelection=false){
  try{
  // Draw the player's own move at once and show the bot's dice tumbling
  // while the server picks its moves, instead of freezing the old board.
+ _bgWaitSince=performance.now();
  bgRenderBoard({...st,my_turn:false,legal_moves:[],_botWait:true});
  $('bgActions').innerHTML='';
  setStatus(''+{ru:'ХОД СОПЕРНИКА...',uk:'ХІД СУПЕРНИКА...',en:"OPPONENT'S TURN..."}[lang],'');
@@ -440,7 +451,7 @@ function bgFillBarSummary(barSummary,st,moveMap,displayDice,ghost,animate,wait){
    die.setAttribute('role','img');
    die.setAttribute('aria-label',({ru:'Кость',uk:'Кістка',en:'Die'}[lang]||'Die')+(wait?'':': '+displayDice[i]));
    // Same length as the CSS roll animation (.45s) so faces stop together with the fade-in.
-   if(animate)_bgDieTimers.push(setTimeout(()=>die.classList.remove('rolling'),480));
+   if(animate)_bgDieTimers.push(setTimeout(()=>die.classList.remove('rolling'),640));
    diceDiv.appendChild(die);
   }
   barSummary.insertBefore(diceDiv,barSummary.children[1]||null);
@@ -746,7 +757,7 @@ async function bgRunBotTurn(){
  try {
  const res = await api('/api/bg_bot_turn', {uid:getUid(), code:bgCode});
  if(res===null){ showRetry(t('error'), ()=>bgRunBotTurn()); }
- if(!res || !res.ok){ if(bgCode===myCode && bgState) bgRenderBoard({...bgState,my_turn:false,legal_moves:[]}); return; }
+ if(!res || !res.ok){ _bgWaitSince=0; if(bgCode===myCode && bgState) bgRenderBoard({...bgState,my_turn:false,legal_moves:[]}); return; }
  if(!bgCode) return;
  if(bgCode !== myCode) return;
  bgShowGame(res.state);
