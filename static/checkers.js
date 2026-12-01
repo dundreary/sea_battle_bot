@@ -32,12 +32,12 @@ function showCheckers(){
  $('actions').innerHTML=`
  ${resumeHtml}
  <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsBot')}" onclick="ckStartSolo()" style="margin-bottom:8px">
- <img src="/static/mode-bot.svg" class="card-icon" alt="">
+ <img src="/static/mode-bot.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('vsBot')}</div>
  </div>
  ${!savedCk ? `
  <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsFriend')}" onclick="ckNewMulti()" style="margin-bottom:8px">
- <img src="/static/mode-friend.svg" class="card-icon" alt="">
+ <img src="/static/mode-friend.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('vsFriend')}</div>
  </div>
  ` : ''}

@@ -37,12 +37,12 @@ function showBackgammon(){
  <button class="bg-variant-btn ${bgVariant==='long'?'active':''}" onclick="bgSetVariant('long')">${t('bgVariantLong')}</button>
  </div>
  <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsBot')}" onclick="bgStartSolo()" style="margin-bottom:8px">
- <img src="/static/mode-bot.svg" class="card-icon" alt="">
+ <img src="/static/mode-bot.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('vsBot')}</div>
  </div>
  ${!savedBg ? `
  <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('vsFriend')}" onclick="bgNewMulti()" style="margin-bottom:8px">
- <img src="/static/mode-friend.svg" class="card-icon" alt="">
+ <img src="/static/mode-friend.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('vsFriend')}</div>
  </div>
  ` : ''}

@@ -1,3 +1,6 @@
+// Deploy version of static files, taken from this script's own ?v=.
+// Images get it too, so Telegram's WebView cannot keep an old icon after a deploy.
+const ASSET_V=(()=>{try{return new URL(document.currentScript.src).searchParams.get('v')||''}catch(e){return ''}})();
 const LANG = {
  ru: {
  title: 'МОРСКОЙ БОЙ',
@@ -2471,27 +2474,27 @@ function showMainMenu(){
  <div id="activeGamesContainer"></div>
  <div class="game-grid">
  <div class="game-card" ${AR} aria-label="${t('seaBattle')}" onclick="showSeaBattleMenu()" style="margin-bottom:8px">
- <img src="/static/sb-navy.svg" class="card-icon" alt="">
+ <img src="/static/sb-navy.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="name" style="color:var(--accent-primary)">${t('seaBattle')}</div>
  </div>
  <div class="game-card" ${AR} aria-label="${t('pdTitle')}" onclick="showPokerDice()" style="margin-bottom:8px">
- <img src="/static/pd-green.svg" class="card-icon" alt="">
+ <img src="/static/pd-green.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="name" style="color:var(--pd-accent)">${t('pdTitle')}</div>
  </div>
  <div class="game-card" ${AR} aria-label="${t('checkers')}" onclick="showCheckers()" style="margin-bottom:8px">
- <img src="/static/checkers-icon.svg" class="card-icon" alt="">
+ <img src="/static/checkers-icon.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="name" style="color:var(--ck-accent)">${t('checkers')}</div>
  </div>
  <div class="game-card" ${AR} aria-label="${t('backgammon')}" onclick="showBackgammon()" style="margin-bottom:8px">
- <img src="/static/backgammon-icon.svg" class="card-icon" alt="">
+ <img src="/static/backgammon-icon.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="name" style="color:var(--bg-accent)">${t('backgammon')}</div>
  </div>
  <div class="game-card" ${AR} aria-label="${t('durak')}" onclick="showDurak()" style="margin-bottom:8px">
- <img src="/static/durak-icon.svg" class="card-icon" alt="">
+ <img src="/static/durak-icon.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="name" style="color:var(--durak-accent)">${t('durak')}</div>
  </div>
  <div class="game-card" ${AR} aria-label="${t('filler')}" onclick="showFiller()" style="margin-bottom:8px">
- <img src="/static/filler-icon.svg" class="card-icon" alt="">
+ <img src="/static/filler-icon.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="name" style="color:var(--accent-primary)">${t('filler')}</div>
  </div>
  </div>
@@ -2664,15 +2667,15 @@ function showSeaBattleMenu(){
  $('actions').className='btn-row stack';
  $('actions').innerHTML=`
  <div class="game-card" ${AR} aria-label="${t('vsBot')}" onclick="startSolo()" style="margin-bottom:8px">
- <img src="/static/mode-bot.svg" class="card-icon" alt="">
+ <img src="/static/mode-bot.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('vsBot')}</div>
  </div>
  <div class="game-card" ${AR} aria-label="${t('vsFriend')}" onclick="chooseMultiMode()" style="margin-bottom:8px">
- <img src="/static/mode-friend.svg" class="card-icon" alt="">
+ <img src="/static/mode-friend.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('vsFriend')}</div>
  </div>
  <div class="game-card" ${AR} aria-label="${t('stripMode')}" onclick="newMulti(true)" id="stripCard" style="display:none;margin-bottom:8px">
- <img src="/static/mode-shirt.svg" class="card-icon" alt="">
+ <img src="/static/mode-shirt.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="name">${t('stripMode')}</div>
  <div class="card-desc">${t('stripDesc')}</div>
  </div>
@@ -2932,7 +2935,7 @@ function showSeaBattle(){ showSeaBattleMenu(); }
 const AG_ICONS={sea_battle:['sb-navy.svg','seaBattle'],poker_dice:['pd-green.svg','pdTitle'],checkers:['checkers-icon.svg','checkers'],backgammon:['backgammon-icon.svg','backgammon'],durak:['durak-icon.svg','durak'],filler:['filler-icon.svg','filler']};
 function agInfo(type){
  const [icon,key]=AG_ICONS[type]||['',''];
- return '<div class="info"><img class="ag-icon" src="/static/'+icon+'" alt=""><span class="ag-name">'+t(key)+'</span></div>';
+ return '<div class="info"><img class="ag-icon" src="/static/'+icon+'?v='+ASSET_V+'" alt=""><span class="ag-name">'+t(key)+'</span></div>';
 }
 
 async function fetchActiveGames(offset=0){

@@ -36,11 +36,11 @@ function showDurak(){
  $('actions').innerHTML = `
  ${resumeHtml}
  <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('durakNewSolo')}" onclick="dkStartSolo()">
- <img src="/static/mode-bot.svg" class="card-icon" alt="">
+ <img src="/static/mode-bot.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('durakNewSolo')}</div>
  </div>
  <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('durakNewMulti')}" onclick="dkNewMulti()">
- <img src="/static/mode-friend.svg" class="card-icon" alt="">
+ <img src="/static/mode-friend.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('durakNewMulti')}</div>
  </div>
  <button class="btn outline quit-btn" onclick="showMainMenu()">${t('quit')}</button>

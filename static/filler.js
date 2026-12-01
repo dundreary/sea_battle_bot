@@ -20,8 +20,8 @@ function showFiller(){
  const saved=localStorage.getItem('fill_game');
  $('actions').innerHTML=`
  ${saved?`<div class="active-game-row" role="button" tabindex="0" onclick="resumeFiller('${saved}')"><div class="info"><span class="label">🟩</span><span class="code">${saved}</span></div><span class="badge playing">${t('continue')}</span></div>`:''}
- <div class="game-card" role="button" tabindex="0" aria-label="${t('vsBot')}" onclick="fillerStartSolo()"><img src="/static/mode-bot.svg" class="card-icon" alt=""><div class="card-name">${t('vsBot')}</div></div>
- <div class="game-card" role="button" tabindex="0" aria-label="${t('vsFriend')}" onclick="fillerNewMulti()"><img src="/static/mode-friend.svg" class="card-icon" alt=""><div class="card-name">${t('vsFriend')}</div></div>
+ <div class="game-card" role="button" tabindex="0" aria-label="${t('vsBot')}" onclick="fillerStartSolo()"><img src="/static/mode-bot.svg?v=${ASSET_V}" class="card-icon" alt=""><div class="card-name">${t('vsBot')}</div></div>
+ <div class="game-card" role="button" tabindex="0" aria-label="${t('vsFriend')}" onclick="fillerNewMulti()"><img src="/static/mode-friend.svg?v=${ASSET_V}" class="card-icon" alt=""><div class="card-name">${t('vsFriend')}</div></div>
  <button class="btn outline quit-btn" onclick="showMainMenu()">${t('quit')}</button>`;
 }
 
