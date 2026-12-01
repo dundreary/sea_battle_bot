@@ -1,18 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect x="5" y="10" width="90" height="80" rx="10" fill="#2d1810" stroke="#8B5C2A" stroke-width="3"/>
-  <line x1="50" y1="10" x2="50" y2="90" stroke="#8B5C2A" stroke-width="3"/>
-  <line x1="5" y1="50" x2="95" y2="50" stroke="#8B5C2A" stroke-width="2" stroke-dasharray="4,4"/>
-  <polygon points="50,50 10,15 10,45" fill="#fff" opacity="0.8"/>
-  <polygon points="50,50 90,15 90,45" fill="#fff" opacity="0.8"/>
-  <polygon points="50,50 10,55 10,85" fill="#222" opacity="0.8"/>
-  <polygon points="50,50 90,55 90,85" fill="#222" opacity="0.8"/>
-  <circle cx="25" cy="30" r="4" fill="#fff"/>
-  <circle cx="38" cy="35" r="4" fill="#fff"/>
-  <circle cx="25" cy="70" r="4" fill="#222"/>
-  <circle cx="38" cy="65" r="4" fill="#222"/>
-  <circle cx="75" cy="30" r="4" fill="#222"/>
-  <circle cx="62" cy="35" r="4" fill="#222"/>
-  <circle cx="75" cy="70" r="4" fill="#fff"/>
-  <circle cx="62" cy="65" r="4" fill="#fff"/>
-  <text x="50" y="95" text-anchor="middle" font-size="10" fill="#8B5C2A" font-weight="bold">HƏRDƏL</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none">
+  <defs>
+    <clipPath id="bg_clip_b"><rect width="120" height="120" rx="28"/></clipPath>
+    <linearGradient id="bg_frame_b" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#CC745B"/><stop offset="100%" stop-color="#B05941"/></linearGradient>
+  </defs>
+  <g clip-path="url(#bg_clip_b)">
+    <rect width="120" height="120" rx="28" fill="url(#bg_frame_b)"/>
+    <path d="M98 22L120 44V120H44L22 98L98 22Z" fill="#944732" opacity="0.38"/>
+    <rect x="13.5" y="13.5" width="93" height="93" rx="18.5" fill="#9E4F39"/>
+    <rect x="14" y="14.5" width="92" height="91.5" rx="18" fill="#F4E7D2"/>
+    <path d="M18 14.5L25.5 52L33 14.5H18Z" fill="#7D967E"/><path d="M33 14.5L40.5 52L48 14.5H33Z" fill="#B86B52"/>
+    <path d="M48 14.5L55.5 52L63 14.5H48Z" fill="#7D967E"/><path d="M63 14.5L70.5 52L78 14.5H63Z" fill="#B86B52"/>
+    <path d="M78 14.5L85.5 52L93 14.5H78Z" fill="#7D967E"/><path d="M93 14.5L99 52L104 14.5H93Z" fill="#B86B52"/>
+    <path d="M18 106L25.5 68L33 106H18Z" fill="#B86B52"/><path d="M33 106L40.5 68L48 106H33Z" fill="#7D967E"/>
+    <path d="M48 106L55.5 68L63 106H48Z" fill="#B86B52"/><path d="M63 106L70.5 68L78 106H63Z" fill="#7D967E"/>
+    <path d="M78 106L85.5 68L93 106H78Z" fill="#B86B52"/><path d="M93 106L99 68L104 106H93Z" fill="#7D967E"/>
+    <rect x="57" y="14.5" width="6" height="91.5" fill="#B05941"/>
+    <rect x="57.5" y="14.5" width="1.5" height="91.5" fill="#D9836A"/>
+    <circle cx="25.5" cy="96.5" r="6.6" fill="#B8A992"/>
+    <circle cx="25.5" cy="95" r="6.6" fill="#FAF4E8" stroke="#C9B99F" stroke-width="1.2"/>
+    <circle cx="25.5" cy="82.5" r="6.6" fill="#B8A992"/>
+    <circle cx="25.5" cy="81" r="6.6" fill="#FAF4E8" stroke="#C9B99F" stroke-width="1.2"/>
+    <circle cx="85.5" cy="26.5" r="6.6" fill="#202529"/>
+    <circle cx="85.5" cy="25" r="6.6" fill="#3B4248"/>
+    <circle cx="85.5" cy="25" r="3.8" stroke="#68727A" stroke-width="1.1"/>
+    <circle cx="85.5" cy="40.5" r="6.6" fill="#202529"/>
+    <circle cx="85.5" cy="39" r="6.6" fill="#3B4248"/>
+    <circle cx="85.5" cy="39" r="3.8" stroke="#68727A" stroke-width="1.1"/>
+    <rect x="1" y="1" width="118" height="118" rx="27" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+  </g>
 </svg>

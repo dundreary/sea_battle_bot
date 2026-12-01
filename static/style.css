@@ -294,7 +294,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .game-select{display:flex;flex-direction:column;gap:12px;width:100%;max-width:340px;margin-top:20px}
 .game-card{background:linear-gradient(135deg,var(--bg-board),var(--bg-board-alt));border:1px solid var(--border-color);border-radius:16px;padding:24px;text-align:center;cursor:pointer;transition:transform 150ms var(--ease-out), border-color 150ms ease;touch-action:manipulation}
 .game-card .icon{font-size:48px;margin-bottom:8px}
-.game-card .card-icon{width:64px;height:64px;display:block;margin:0 auto 8px}
+.game-card .card-icon{width:72px;height:72px;display:block;margin:0 auto 8px}
 .game-card .card-icon-wide{width:100%;height:120px;display:block;margin:0 auto 8px}
 .game-card .name{font-size:18px;font-weight:600}
 .game-card .card-desc{font-size:12px;color:var(--text-muted);margin-top:4px}
@@ -487,9 +487,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .bg-stack{display:flex;flex-direction:column;align-items:center;flex:1;min-width:0}
 .bg-stack.top{align-items:flex-start}
 .bg-checker{position:relative;width:clamp(30px,9vw,44px);height:clamp(30px,9vw,44px);border-radius:50%;margin:1px 0;flex-shrink:0;box-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .12s;cursor:pointer}
-.bg-checker.white{background:#f4ead2;border:3px solid #c8a24a;box-shadow:inset 0 0 0 2px #fff8,inset 0 0 0 5px #c8a24a55,0 2px 3px #0008}
-.bg-checker.black{background:#2b2f2d;border:3px solid #b0402f;box-shadow:inset 0 0 0 2px #ffffff18,inset 0 0 0 5px #b0402f66,0 2px 3px #0008}
-.bg-checker::after{content:"";position:absolute;inset:6px;border-radius:50%;border:1px solid rgba(255,255,255,.32);pointer-events:none}
+.bg-checker.white{background:radial-gradient(circle,#e9e2d4 0 54%,#c9bfac 55% 60%,#e9e2d4 61%);border:0;box-shadow:inset 0 0 0 1px #0000002e,0 2px 3px #0007}
+.bg-checker.black{background:radial-gradient(circle,#262626 0 54%,#474747 55% 60%,#262626 61%);border:0;box-shadow:inset 0 0 0 1px #ffffff1a,0 2px 3px #0009}
 .bg-checker.selected{outline:3px solid #FFD700;outline-offset:-2px;z-index:2}
 .bg-checker.highlight{outline:3px solid #66BB6A;outline-offset:-2px;z-index:2}
 .bg-count{font-size:11px;font-weight:700;line-height:1;margin:1px 0;padding:2px 4px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;white-space:nowrap}
@@ -713,8 +712,8 @@ don't look "strange" — overrides the shared dieThrow animation. */
 button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;outline-offset:-2px}
 .bg-bar-item.selected{background:#7e6548}
 .bg-bar-chip{width:21px;height:21px;flex:none;border-radius:50%;box-shadow:inset 0 1px 2px #ffffff88,0 1px 2px #0008}
-.bg-bar-chip.white{background:#f1e4ca;border:1px solid #b9a17c}
-.bg-bar-chip.black{background:#35453d;border:1px solid #131f18}
+.bg-bar-chip.white{background:#e9e2d4;border:1px solid #c9bfac}
+.bg-bar-chip.black{background:#262626;border:1px solid #474747}
 :root, [data-theme]{--on-accent:#000}
 #retryBtn{margin-left:8px;padding:4px 10px;border:1px solid var(--accent-primary);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
 .active-game-exit{min-width:44px;min-height:44px}
@@ -824,3 +823,23 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 @media (prefers-reduced-motion:reduce){.bg-die.waiting .pd-faces{animation:none!important}}
 /* Where the opponent's checker came from: dotted gold marker on the point it left. */
 .bg-point.bg-last-from{outline:2px dotted rgba(255,215,0,.75);outline-offset:-2px;border-radius:6px}
+
+/* Voice messages */
+.voice-mic-icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.voice-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.game-message-overlay h2 .voice-mic-icon{width:22px;height:22px;vertical-align:-3px;margin-right:6px}
+.voice-player{width:100%;margin:8px 0 12px}
+.voice-rec-card{text-align:center;max-width:300px}
+.voice-ring{position:relative;width:112px;height:112px;margin:4px auto 10px}
+.voice-ring-svg{width:100%;height:100%;transform:rotate(-90deg)}
+.voice-ring-track{fill:none;stroke:var(--border-color,#3b4a5c);stroke-width:5}
+.voice-ring-bar{fill:none;stroke:#e5484d;stroke-width:5;stroke-linecap:round}
+.voice-ring-core{fill:#e5484d}
+.voice-ring .voice-mic-icon{position:absolute;inset:0;margin:auto;width:34px;height:34px;color:#fff}
+.voice-rec-time{margin:0;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.voice-rec-left{margin:2px 0 14px;color:var(--text-secondary);font-size:13px;font-variant-numeric:tabular-nums}
+.voice-rec-actions{display:flex;gap:8px}
+.voice-rec-actions .btn{flex:1;margin:0}
+.active-game-row .ag-icon{width:28px;height:28px;flex:none;border-radius:7px;display:block}
+.active-game-row .info{display:flex;align-items:center;gap:8px;min-width:0}
+.active-game-row .ag-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

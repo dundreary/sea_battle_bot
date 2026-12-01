@@ -1,6 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Durak">
-  <rect x="6" y="10" width="38" height="48" rx="6" fill="#162e48" stroke="#8e6ab5" stroke-width="2"/>
-  <rect x="19" y="6" width="38" height="48" rx="6" fill="#243b52" stroke="#b08ad6" stroke-width="2"/>
-  <text x="38" y="34" fill="#f3ead8" font-family="Georgia,serif" font-size="22" font-weight="bold" text-anchor="middle">A</text>
-  <text x="38" y="48" fill="#d7bff0" font-family="Georgia,serif" font-size="16" text-anchor="middle">&#9824;</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none">
+  <defs>
+    <clipPath id="dk_clip_b"><rect width="120" height="120" rx="28"/></clipPath>
+    <linearGradient id="dk_bg_b" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#AE8589"/><stop offset="100%" stop-color="#966E72"/></linearGradient>
+  </defs>
+  <g clip-path="url(#dk_clip_b)">
+    <rect width="120" height="120" rx="28" fill="url(#dk_bg_b)"/>
+    <path d="M88 34L120 66V120H54L30 88L88 34Z" fill="#7D585C" opacity="0.5"/>
+    <g transform="rotate(10 68 60)">
+      <rect x="46" y="31.5" width="44" height="62" rx="7.5" fill="#C7B8A1"/>
+      <rect x="46" y="29" width="44" height="62" rx="7.5" fill="#F4E7D2"/>
+      <rect x="46.75" y="29.75" width="42.5" height="60.5" rx="6.75" stroke="#FFFFFF" stroke-width="1.2"/>
+      <path d="M62 56L66 48.5L70 54L74 48.5L78 56H62Z" fill="#B86B52"/>
+      <rect x="62" y="58" width="16" height="3" rx="1.2" fill="#B86B52"/>
+    </g>
+    <g transform="rotate(-12 52 58)">
+      <rect x="29" y="29.5" width="44" height="62" rx="7.5" fill="#593E41" opacity="0.42"/>
+      <rect x="30" y="27" width="44" height="62" rx="7.5" fill="#384358"/>
+      <rect x="30.75" y="27.75" width="42.5" height="60.5" rx="6.75" stroke="#53627D" stroke-width="1.2"/>
+      <text x="36" y="40" fill="#F4E7D2" font-family="Inter, -apple-system, sans-serif" font-weight="700" font-size="11.5">A</text>
+      <path d="M52 48C52 48 44 55 44 60C44 62.8 46.2 64.5 48.5 64.5C50 64.5 51 63.6 51.5 62.8L50.2 67.5H53.8L52.5 62.8C53 63.6 54 64.5 55.5 64.5C57.8 64.5 60 62.8 60 60C60 55 52 48 52 48Z" fill="#F4E7D2"/>
+    </g>
+    <rect x="1" y="1" width="118" height="118" rx="27" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+  </g>
 </svg>

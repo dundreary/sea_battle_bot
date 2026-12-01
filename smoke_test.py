@@ -775,7 +775,8 @@ check("function wireModalDialog(overlay, label" in _common_src
       and "wireModalDialog(o,title,returnFocus)" in _common_src
       and "e.key==='Escape'" in _common_src,
       "result overlays have dialog semantics, keyboard focus trap and Escape handling")
-check("aria-label',t('message')" in _common_src and "close.textContent=t('ok')" in _common_src,
+check("const label=voice ? VOICE_TEXT.title[lang] : t('message');" in _common_src
+      and "aria-label',label" in _common_src and "close.textContent=t('ok')" in _common_src,
       "game-message modal is labelled and its close action is localized")
 check("let focusCandidate=boardEl.contains(document.activeElement)?document.activeElement:null;" in _common_src
       and "ArrowLeft:[0,-1]" in _common_src and "target.focus();" in _common_src
@@ -1608,12 +1609,13 @@ _ck_renderer = _ck_renderer_src[_ck_renderer_src.index('function ckRenderBoard')
 check("if(cell._renderKey===renderKey){idx++;continue;}" in _ck_renderer
       and "const renderKey=[lang,boardTheme" in _ck_renderer,
       "Checkers board renderer diffs unchanged cells")
-check(_index_html.count('<link rel="preload" as="image"') == 7
+check(_index_html.count('<link rel="preload" as="image"') == 6
       and '/static/durak-icon.svg' in _index_html
       and '/static/filler-icon.svg' in _index_html
       and '/static/mode-bot.svg' not in _index_html
       and '/static/mode-friend.svg' not in _index_html
-      and '/static/mode-shirt.svg' not in _index_html,
+      and '/static/mode-shirt.svg' not in _index_html
+      and '/static/mode-join.svg' not in _index_html,
       "deferred mode icons are not preloaded on initial page load")
 check("max_workers = 64" in _http_server_src
       and "503 Service Unavailable" in _http_server_src,
@@ -1724,11 +1726,11 @@ check('dk-rank-chip' in _durak_js and 'dk-opponent-back' in _durak_js
       and "insertBefore($('dkTable'),$('dkHint'))" in _durak_js
       and '#dkHand{height:64px;min-height:64px;max-height:64px;display:flex;flex-wrap:nowrap;gap:4px;align-items:center;overflow:hidden;padding:2px;margin:0 auto}' in css_content,
       "Durak cards use cream chip-index faces and a green/gold deck back")
-check('.bg-checker.white{background:#f4ead2;border:3px solid #c8a24a;box-shadow:inset 0 0 0 2px #fff8,inset 0 0 0 5px #c8a24a55,0 2px 3px #0008}' in css_content
-      and '.bg-checker.black{background:#2b2f2d;border:3px solid #b0402f;box-shadow:inset 0 0 0 2px #ffffff18,inset 0 0 0 5px #b0402f66,0 2px 3px #0008}' in css_content
-      and '.bg-checker::after{content:"";position:absolute;inset:6px;border-radius:50%;border:1px solid rgba(255,255,255,.32);pointer-events:none}' in css_content
+check('.bg-checker.white{background:radial-gradient(circle,#e9e2d4 0 54%,#c9bfac 55% 60%,#e9e2d4 61%);border:0;' in css_content
+      and '.bg-checker.black{background:radial-gradient(circle,#262626 0 54%,#474747 55% 60%,#262626 61%);border:0;' in css_content
+      and '.bg-checker::after{' not in css_content
       and 'border-width:1px !important' not in css_content,
-      "Backgammon checkers use approved white/gold and black/red chip style at mobile sizes")
+      "Backgammon checkers use the approved flat minimal style (checkers game keeps its own pieces)")
 
 print("Filler (engine + solo bot + multiplayer invitation):")
 from filler import CELL_COUNT, COLOR_HEX, FillerGame

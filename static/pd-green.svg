@@ -1,41 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#064E3B"/>
-      <stop offset="100%" stop-color="#065F46"/>
-    </linearGradient>
-    <linearGradient id="dice" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FDF6E3"/>
-      <stop offset="100%" stop-color="#F5DEB3"/>
-    </linearGradient>
-    <linearGradient id="pip" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1B4D3E"/>
-      <stop offset="100%" stop-color="#0D3D39"/>
-    </linearGradient>
-    <linearGradient id="table" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#065F46"/>
-      <stop offset="100%" stop-color="#064E3B"/>
-    </linearGradient>
+    <clipPath id="pd_clip_b"><rect width="120" height="120" rx="28"/></clipPath>
+    <linearGradient id="pd_frame_b" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#91AC94"/><stop offset="100%" stop-color="#78947B"/></linearGradient>
+    <linearGradient id="pd_felt_b" x1="60" y1="14" x2="60" y2="106" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#DFC498"/><stop offset="100%" stop-color="#CCA976"/></linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="8" fill="url(#bg)"/>
-  <rect x="6" y="28" width="52" height="24" rx="4" fill="url(#table)" stroke="#0D3D39" stroke-width="1"/>
-  <rect x="10" y="22" width="14" height="14" rx="2.5" fill="url(#dice)" stroke="#0D3D39" stroke-width="0.8" transform="rotate(-15 17 29)"/>
-  <circle cx="13" cy="25" r="1.5" fill="url(#pip)" transform="rotate(-15 17 29)"/>
-  <circle cx="21" cy="33" r="1.5" fill="url(#pip)" transform="rotate(-15 17 29)"/>
-  <rect x="22" y="18" width="14" height="14" rx="2.5" fill="url(#dice)" stroke="#0D3D39" stroke-width="0.8" transform="rotate(10 29 25)"/>
-  <circle cx="26" cy="22" r="1.5" fill="url(#pip)" transform="rotate(10 29 25)"/>
-  <circle cx="32" cy="28" r="1.5" fill="url(#pip)" transform="rotate(10 29 25)"/>
-  <circle cx="26" cy="28" r="1.5" fill="url(#pip)" transform="rotate(10 29 25)"/>
-  <circle cx="32" cy="22" r="1.5" fill="url(#pip)" transform="rotate(10 29 25)"/>
-  <circle cx="29" cy="25" r="1.5" fill="url(#pip)" transform="rotate(10 29 25)"/>
-  <rect x="34" y="24" width="14" height="14" rx="2.5" fill="url(#dice)" stroke="#0D3D39" stroke-width="0.8" transform="rotate(-5 41 31)"/>
-  <circle cx="38" cy="28" r="1.5" fill="url(#pip)" transform="rotate(-5 41 31)"/>
-  <circle cx="44" cy="34" r="1.5" fill="url(#pip)" transform="rotate(-5 41 31)"/>
-  <rect x="40" y="20" width="14" height="14" rx="2.5" fill="url(#dice)" stroke="#0D3D39" stroke-width="0.8" transform="rotate(20 47 27)"/>
-  <circle cx="44" cy="24" r="1.5" fill="url(#pip)" transform="rotate(20 47 27)"/>
-  <rect x="16" y="36" width="14" height="14" rx="2.5" fill="url(#dice)" stroke="#0D3D39" stroke-width="0.8" transform="rotate(-8 23 43)"/>
-  <circle cx="20" cy="40" r="1.5" fill="url(#pip)" transform="rotate(-8 23 43)"/>
-  <circle cx="26" cy="46" r="1.5" fill="url(#pip)" transform="rotate(-8 23 43)"/>
-  <circle cx="20" cy="46" r="1.5" fill="url(#pip)" transform="rotate(-8 23 43)"/>
-  <circle cx="26" cy="40" r="1.5" fill="url(#pip)" transform="rotate(-8 23 43)"/>
+  <g clip-path="url(#pd_clip_b)">
+    <rect width="120" height="120" rx="28" fill="url(#pd_frame_b)"/>
+    <rect x="13" y="13" width="94" height="94" rx="21" fill="#B59362"/>
+    <rect x="14" y="15" width="92" height="91" rx="20" fill="url(#pd_felt_b)"/>
+    <ellipse cx="62" cy="83" rx="33" ry="12" fill="#A68250" opacity="0.45"/>
+    <g transform="rotate(-12 45 42)">
+      <rect x="29" y="28.5" width="32" height="32" rx="7" fill="#914836"/>
+      <rect x="29" y="26" width="32" height="32" rx="7" fill="#C46B52"/>
+      <rect x="29.75" y="26.75" width="30.5" height="30.5" rx="6.25" stroke="#DC876F" stroke-width="1.2"/>
+      <circle cx="38" cy="35" r="2.5" fill="#FAF4EA"/><circle cx="45" cy="42" r="2.5" fill="#FAF4EA"/><circle cx="52" cy="49" r="2.5" fill="#FAF4EA"/>
+    </g>
+    <g transform="rotate(14 82 52)">
+      <rect x="66" y="38.5" width="32" height="32" rx="7" fill="#C7B9A3"/>
+      <rect x="66" y="36" width="32" height="32" rx="7" fill="#F7F1E6"/>
+      <rect x="66.75" y="36.75" width="30.5" height="30.5" rx="6.25" stroke="#FFFFFF" stroke-width="1.2"/>
+      <circle cx="82" cy="52" r="3.4" fill="#C46B52"/>
+    </g>
+    <g transform="rotate(-6 52 79)">
+      <rect x="36" y="65.5" width="32" height="32" rx="7" fill="#C7B9A3"/>
+      <rect x="36" y="63" width="32" height="32" rx="7" fill="#F7F1E6"/>
+      <rect x="36.75" y="63.75" width="30.5" height="30.5" rx="6.25" stroke="#FFFFFF" stroke-width="1.2"/>
+      <circle cx="44" cy="71" r="2.4" fill="#5D755A"/><circle cx="60" cy="71" r="2.4" fill="#5D755A"/><circle cx="52" cy="79" r="2.4" fill="#5D755A"/><circle cx="44" cy="87" r="2.4" fill="#5D755A"/><circle cx="60" cy="87" r="2.4" fill="#5D755A"/>
+    </g>
+    <rect x="1" y="1" width="118" height="118" rx="27" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+  </g>
 </svg>

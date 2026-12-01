@@ -1101,6 +1101,93 @@ def _handle_message_opponent(data, uid, code):
     return {"ok": True}, pending
 
 
+# ---- Voice messages (backgammon, multiplayer only) --------------------------
+# Audio lives only in memory on the game object (``_voice_inbox``). It is not
+# part of to_dict(), so it never reaches the disk snapshot and disappears with
+# the game. The recipient's next bg_state poll delivers and removes it.
+VOICE_MAX_SECONDS = 30
+VOICE_MAX_BYTES = 768 * 1024          # 30 s of AAC/Opus fits well below this
+VOICE_MIN_INTERVAL_SECONDS = 3
+VOICE_MAX_PENDING_PER_RECIPIENT = 5
+ALLOWED_VOICE_MIME_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/aac", "audio/mpeg"}
+VOICE_GAMES = {"backgammon": lambda: bg_games}
+
+
+def _handle_voice_opponent(data, uid, code):
+    """Queue a short voice recording for the opponent in a live game."""
+    game_type = data.get("game", "backgammon")
+    games_getter = VOICE_GAMES.get(game_type) if isinstance(game_type, str) else None
+    if games_getter is None:
+        return {"error": "unknown_game"}
+    game, err = _get_game(games_getter(), code, uid)
+    if err:
+        return err
+    if uid not in (game.player1_id, game.player2_id):
+        return {"error": "not_in_game"}
+    if game.solo or game.phase != "playing" or not game.player2_id:
+        return {"error": "message_unavailable"}
+
+    mime = data.get("mime", "")
+    if not isinstance(mime, str):
+        return {"error": "invalid_voice"}
+    mime = mime.split(";", 1)[0].strip().lower()
+    if mime not in ALLOWED_VOICE_MIME_TYPES:
+        return {"error": "invalid_voice"}
+    duration = data.get("duration")
+    if type(duration) not in (int, float) or not (0.3 <= duration <= VOICE_MAX_SECONDS + 1):
+        return {"error": "invalid_voice"}
+    audio = data.get("audio", "")
+    if not isinstance(audio, str) or not audio or len(audio) > (VOICE_MAX_BYTES * 4) // 3 + 4:
+        return {"error": "voice_too_large"}
+    try:
+        raw = base64.b64decode(audio, validate=True)
+    except (binascii.Error, ValueError):
+        return {"error": "invalid_voice"}
+    if not raw or len(raw) > VOICE_MAX_BYTES:
+        return {"error": "voice_too_large"}
+
+    uid_key = str(uid)
+    last_voice = getattr(game, "_voice_last_sent_mono", None)
+    if not isinstance(last_voice, dict):
+        last_voice = game._voice_last_sent_mono = {}
+    mono_now = _message_monotonic_clock()
+    previous = last_voice.get(uid_key)
+    if type(previous) in (int, float) and mono_now - previous < VOICE_MIN_INTERVAL_SECONDS:
+        return {"error": "message_rate_limited"}
+
+    recipient = game.opponent_id(uid) if hasattr(game, "opponent_id") else (
+        game.player2_id if uid == game.player1_id else game.player1_id
+    )
+    inbox = getattr(game, "_voice_inbox", None)
+    if not isinstance(inbox, list):
+        inbox = game._voice_inbox = []
+    if sum(1 for item in inbox if item["recipient"] == recipient) >= VOICE_MAX_PENDING_PER_RECIPIENT:
+        return {"error": "message_queue_full"}
+    last_voice[uid_key] = mono_now
+    inbox.append({
+        "recipient": recipient,
+        "mime": mime,
+        "duration": round(float(duration), 1),
+        "audio": audio,
+    })
+    now = _message_wall_clock()
+    pending = _notify_recipient(game, recipient, "🎤 Соперник отправил голосовое сообщение.",
+                                f"voice:{uid}:{int(now // VOICE_MIN_INTERVAL_SECONDS)}")
+    return {"ok": True}, pending
+
+
+def _pop_voice_messages(game, uid):
+    """Return and consume voice recordings addressed to a player."""
+    inbox = getattr(game, "_voice_inbox", None)
+    if not isinstance(inbox, list) or not inbox:
+        return []
+    received = [{"mime": item["mime"], "duration": item["duration"], "audio": item["audio"]}
+                for item in inbox if item["recipient"] == uid]
+    if received:
+        game._voice_inbox = [item for item in inbox if item["recipient"] != uid]
+    return received
+
+
 def _handle_pd_join(data, uid, code):
     return _join_game(
         pd_games, pd_player_games, code, uid,
@@ -2031,7 +2118,11 @@ def _handle_bg_rematch(data, uid, code):
 
 
 def _handle_bg_state(data, uid, code):
-    return _state_game(bg_games, code, uid, lambda g, u: g.get_state(u))
+    result = _state_game(bg_games, code, uid, lambda g, u: g.get_state(u))
+    if isinstance(result, dict) and result.get("ok"):
+        game = bg_games.get(code)
+        result["state"]["voice"] = _pop_voice_messages(game, uid) if game is not None else []
+    return result
 
 def _handle_bg_roll(data, uid, code):
     game, err = _get_game(bg_games, code, uid)
@@ -2467,6 +2558,7 @@ _HANDLERS = {
     "/api/rematch": _handle_rematch,
     "/api/surrender": _handle_surrender,
     "/api/message_opponent": _handle_message_opponent,
+    "/api/voice_opponent": _handle_voice_opponent,
     "/api/active_games": _handle_active_games,
     "/api/pd_new_solo": _handle_pd_new_solo,
     "/api/pd_new_multi": _handle_pd_new_multi,
@@ -2526,7 +2618,7 @@ _HANDLERS = {
 }
 
 NOTIFY_PATHS = {
-    "/api/join", "/api/confirm", "/api/roll_first", "/api/message_opponent", "/api/rematch",
+    "/api/join", "/api/confirm", "/api/roll_first", "/api/message_opponent", "/api/voice_opponent", "/api/rematch",
     "/api/pd_join", "/api/pd_roll_first", "/api/pd_score", "/api/pd_surrender",
     "/api/checkers_join", "/api/checkers_roll_first", "/api/checkers_move", "/api/checkers_surrender",
     "/api/bg_join", "/api/bg_roll_first", "/api/bg_reroll_first", "/api/bg_move",

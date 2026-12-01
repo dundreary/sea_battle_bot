@@ -116,6 +116,7 @@ async function bgRefreshState(){
  if(!bgCode)return;
  const st=res.state;
  if(st.messages && st.messages.length){ showIncomingMessages(st.messages); st.messages=[]; }
+ if(st.voice && st.voice.length){ showIncomingVoice(st.voice); st.voice=[]; }
  const sig = JSON.stringify([st.phase, st.board, st.bar, st.off, st.turn, st.my_color, st.my_turn, st.solo, st.opponent_joined, st.winner, st.last_move, st.last_roll, st.last_roller, st.dice, st.used_dice, st.legal_moves, st.visual_seq, st.rematch, st.my_roll, st.opp_roll]);
  if(sig===_lastBGSig) return;
  _lastBGSig = sig;
@@ -673,6 +674,7 @@ function bgRenderActions(st){
  if(!st.solo && st.phase==='playing'){
  html+=`<div class="btn-row" style="margin-top:8px">
  <button class="btn outline" onclick="sendOpponentMessage('backgammon',bgCode,bgState)">${t('message')}</button>
+ ${voiceSupported()?voiceButtonHtml("sendOpponentVoice('backgammon',bgCode,bgState)"):''}
  <button class="btn outline" onclick="leaveBgGame()">${t('minimize')}</button>
  </div>
  <button class="btn outline" onclick="bgSurrender()">${t('surrender')}</button>`;

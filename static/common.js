@@ -1021,17 +1021,148 @@ function showIncomingMessages(messages){
  if(Array.isArray(messages)&&messages.length) gameMessageQueue.push(...messages.slice(-50));
  if(gameMessageQueue.length>50) gameMessageQueue=gameMessageQueue.slice(-50);
  if(document.querySelector('.game-message-overlay')||!gameMessageQueue.length)return;
- const text=gameMessageQueue.shift();
+ const item=gameMessageQueue.shift();
+ const voice=(item && typeof item==='object' && item.voice) ? item.voice : null;
+ const label=voice ? VOICE_TEXT.title[lang] : t('message');
  const o=document.createElement('div');
  o.className='overlay game-message-overlay';
- o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',t('message'));
+ o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',label);
  const modal=document.createElement('div');
  modal.className='modal';
- const title=document.createElement('h2'); title.textContent=''+t('message');
- const body=document.createElement('p'); body.style.whiteSpace='pre-wrap'; body.textContent=text;
+ const title=document.createElement('h2'); title.textContent=label;
+ if(voice) title.insertAdjacentHTML('afterbegin',VOICE_MIC_SVG);
+ let body, audio=null;
+ if(voice){
+  audio=document.createElement('audio');
+  audio.controls=true; audio.preload='auto'; audio.className='voice-player';
+  audio.src='data:'+voice.mime+';base64,'+voice.audio;
+  body=audio;
+ }else{
+  body=document.createElement('p'); body.style.whiteSpace='pre-wrap'; body.textContent=String(item);
+ }
  const close=document.createElement('button'); close.className='btn primary'; close.style.width='100%'; close.textContent=t('ok');
- close.onclick=()=>{o.remove();showIncomingMessages([])};
+ close.onclick=()=>{if(audio){audio.pause();audio.removeAttribute('src');}o.remove();showIncomingMessages([])};
  modal.append(title,body,close); o.appendChild(modal); document.body.appendChild(o); close.focus();
+ // Autoplay works only if the page already had a user gesture; otherwise the
+ // player controls stay for a manual tap.
+ if(audio){ try{ const p=audio.play(); if(p&&p.catch)p.catch(()=>{}); }catch(e){} }
+}
+
+// ---- Voice messages ---------------------------------------------------------
+const VOICE_MAX_SECONDS=30;
+const VOICE_TEXT={
+ title:{ru:'Голосовое сообщение',uk:'Голосове повідомлення',en:'Voice message'},
+ button:{ru:'Голос',uk:'Голос',en:'Voice'},
+ left:{ru:'Осталось',uk:'Залишилось',en:'Left'},
+ sec:{ru:'с',uk:'с',en:'s'},
+ send:{ru:'Отправить',uk:'Надіслати',en:'Send'},
+ sent:{ru:'Голосовое отправлено',uk:'Голосове надіслано',en:'Voice message sent'},
+ noMic:{ru:'Нет доступа к микрофону',uk:'Немає доступу до мікрофона',en:'No microphone access'},
+ error:{ru:'Не удалось отправить голосовое',uk:'Не вдалося надіслати голосове',en:'Could not send the voice message'},
+ tooShort:{ru:'Слишком короткая запись',uk:'Занадто короткий запис',en:'Recording is too short'},
+};
+
+const VOICE_MIC_SVG='<svg class="voice-mic-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>';
+const VOICE_RING_LEN=2*Math.PI*44;
+
+function voiceButtonHtml(onclick){
+ return `<button class="btn outline voice-btn" onclick="${onclick}">${VOICE_MIC_SVG}<span>${VOICE_TEXT.button[lang]}</span></button>`;
+}
+
+function voiceSupported(){
+ return typeof window.MediaRecorder==='function' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+}
+
+function pickVoiceMime(){
+ const list=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus','audio/webm','audio/aac'];
+ try{ for(const m of list){ if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m; } }catch(e){}
+ return '';
+}
+
+function showIncomingVoice(list){
+ if(!Array.isArray(list)||!list.length) return;
+ showIncomingMessages(list.filter(v=>v&&v.audio&&v.mime).map(v=>({voice:v})));
+}
+
+let _voiceRecording=false;
+async function sendOpponentVoice(game, code, gameState){
+ if(!gameState || gameState.solo || !code || _voiceRecording) return;
+ if(!voiceSupported()){ setStatus(VOICE_TEXT.noMic[lang],'battle'); return; }
+ let stream;
+ try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
+ catch(e){ setStatus(VOICE_TEXT.noMic[lang],'battle'); return; }
+ _voiceRecording=true;
+ const mime=pickVoiceMime();
+ let rec;
+ try{ rec=mime ? new MediaRecorder(stream,{mimeType:mime}) : new MediaRecorder(stream); }
+ catch(e){ stream.getTracks().forEach(tr=>tr.stop()); _voiceRecording=false; setStatus(VOICE_TEXT.noMic[lang],'battle'); return; }
+ const chunks=[];
+ let cancelled=false, timer=null, started=0;
+ const returnFocus=document.activeElement;
+ const o=document.createElement('div'); o.className='overlay voice-rec-overlay';
+ o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',VOICE_TEXT.title[lang]);
+ o.innerHTML=`<div class="modal voice-rec-card">
+ <div class="voice-ring">
+  <svg class="voice-ring-svg" viewBox="0 0 100 100" aria-hidden="true"><circle class="voice-ring-track" cx="50" cy="50" r="44"/><circle class="voice-ring-bar" cx="50" cy="50" r="44" stroke-dasharray="${VOICE_RING_LEN.toFixed(1)}" stroke-dashoffset="${VOICE_RING_LEN.toFixed(1)}"/><circle class="voice-ring-core" cx="50" cy="50" r="32"/></svg>
+  ${VOICE_MIC_SVG}
+ </div>
+ <p class="voice-rec-time" aria-live="off">0:00</p>
+ <p class="voice-rec-left">${VOICE_TEXT.left[lang]} ${VOICE_MAX_SECONDS} ${VOICE_TEXT.sec[lang]}</p>
+ <div class="voice-rec-actions">
+ <button class="btn outline" data-act="cancel">${t('cancel')}</button>
+ <button class="btn success" data-act="send">${VOICE_TEXT.send[lang]}</button>
+ </div></div>`;
+ document.body.appendChild(o);
+ const timeEl=o.querySelector('.voice-rec-time');
+ const leftEl=o.querySelector('.voice-rec-left');
+ const ringEl=o.querySelector('.voice-ring-bar');
+ let shownSec=-1;
+ const finish=()=>{
+  clearInterval(timer);
+  o.remove();
+  stream.getTracks().forEach(tr=>tr.stop());
+  if(returnFocus && returnFocus.isConnected) returnFocus.focus();
+ };
+ const stop=(cancel)=>{
+  cancelled=cancel;
+  if(rec.state!=='inactive'){ try{ rec.stop(); }catch(e){ finish(); _voiceRecording=false; } }
+ };
+ o.querySelector('[data-act="send"]').onclick=()=>stop(false);
+ o.querySelector('[data-act="cancel"]').onclick=()=>stop(true);
+ o.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); stop(true); } });
+ rec.ondataavailable=e=>{ if(e.data && e.data.size) chunks.push(e.data); };
+ rec.onstop=async()=>{
+  const duration=Math.min(VOICE_MAX_SECONDS,(performance.now()-started)/1000);
+  finish();
+  try{
+   if(cancelled) return;
+   if(duration<0.5 || !chunks.length){ setStatus(VOICE_TEXT.tooShort[lang],'battle'); return; }
+   const type=(rec.mimeType||mime||chunks[0].type||'audio/webm');
+   const blob=new Blob(chunks,{type});
+   const dataUrl=await new Promise((resolve,reject)=>{ const fr=new FileReader(); fr.onload=()=>resolve(fr.result); fr.onerror=reject; fr.readAsDataURL(blob); });
+   const audio=String(dataUrl).split(',',2)[1]||'';
+   const res=await api('/api/voice_opponent',{uid:getUid(),code,game,mime:type,duration:Math.round(duration*10)/10,audio});
+   setStatus(res && res.ok ? VOICE_TEXT.sent[lang] : VOICE_TEXT.error[lang], res && res.ok ? '' : 'battle');
+  }catch(e){
+   setStatus(VOICE_TEXT.error[lang],'battle');
+  }finally{
+   _voiceRecording=false;
+  }
+ };
+ started=performance.now();
+ rec.start();
+ o.querySelector('[data-act="send"]').focus();
+ timer=setInterval(()=>{
+  const sec=Math.min(VOICE_MAX_SECONDS,Math.floor((performance.now()-started)/1000));
+  // The card changes once per second: timer text, seconds left and the ring.
+  if(sec!==shownSec){
+   shownSec=sec;
+   timeEl.textContent=`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
+   leftEl.textContent=`${VOICE_TEXT.left[lang]} ${VOICE_MAX_SECONDS-sec} ${VOICE_TEXT.sec[lang]}`;
+   ringEl.setAttribute('stroke-dashoffset',(VOICE_RING_LEN*(1-sec/VOICE_MAX_SECONDS)).toFixed(1));
+  }
+  if(sec>=VOICE_MAX_SECONDS) stop(false);
+ },250);
 }
 
 // ---- In-app confirm/prompt (replace native browser dialogs) ----------------
@@ -2363,10 +2494,6 @@ function showMainMenu(){
  <img src="/static/filler-icon.svg" class="card-icon" alt="">
  <div class="name" style="color:var(--accent-primary)">${t('filler')}</div>
  </div>
- <div class="game-card game-card-wide" ${AR} aria-label="${t('joinTitle')}" onclick="universalJoinGame()" style="margin-bottom:8px">
- <img src="/static/mode-join.svg" class="card-icon" alt="">
- <div class="name" style="color:var(--accent-primary)">${t('joinTitle')}</div>
- </div>
  </div>
  `;
  fetchActiveGames();
@@ -2802,6 +2929,12 @@ async function leaveGame(surrender){
 
 function showSeaBattle(){ showSeaBattleMenu(); }
 
+const AG_ICONS={sea_battle:['sb-navy.svg','seaBattle'],poker_dice:['pd-green.svg','pdTitle'],checkers:['checkers-icon.svg','checkers'],backgammon:['backgammon-icon.svg','backgammon'],durak:['durak-icon.svg','durak'],filler:['filler-icon.svg','filler']};
+function agInfo(type){
+ const [icon,key]=AG_ICONS[type]||['',''];
+ return '<div class="info"><img class="ag-icon" src="/static/'+icon+'" alt=""><span class="ag-name">'+t(key)+'</span></div>';
+}
+
 async function fetchActiveGames(offset=0){
  const cont=$('activeGamesContainer');
  if(!cont)return;
@@ -2815,28 +2948,28 @@ async function fetchActiveGames(offset=0){
  const exitBtn='<button class="active-game-exit" aria-label="'+{ru:'Сдаться',uk:'Здатися',en:'Surrender'}[lang]+'" title="'+{ru:'Сдаться',uk:'Здатися',en:'Surrender'}[lang]+'" onclick="event.stopPropagation();abandonGame(\''+g.type+'\',\''+g.code+'\')">x</button>';
  if(g.type==='sea_battle'){
  var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
- html+='<div class="active-game-row" onclick="resumeSB(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
+ html+='<div class="active-game-row" onclick="resumeSB(\''+g.code+'\')">'+agInfo(g.type)+''+badge+exitBtn+'</div>';
  }
  else if(g.type==='poker_dice'){
  var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
- html+='<div class="active-game-row" onclick="resumePd(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
+ html+='<div class="active-game-row" onclick="resumePd(\''+g.code+'\')">'+agInfo(g.type)+''+badge+exitBtn+'</div>';
  }
  else if(g.type==='checkers'){
  var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
- html+='<div class="active-game-row" onclick="resumeCk(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
+ html+='<div class="active-game-row" onclick="resumeCk(\''+g.code+'\')">'+agInfo(g.type)+''+badge+exitBtn+'</div>';
  }
  else if(g.type==='backgammon'){
  var badge=g.my_turn?'<span class="badge playing"> '+t('bgYourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
- html+='<div class="active-game-row" onclick="resumeBg(\''+g.code+'\')"><div class="info"><span class="label"> </span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
+ html+='<div class="active-game-row" onclick="resumeBg(\''+g.code+'\')">'+agInfo(g.type)+''+badge+exitBtn+'</div>';
  }
  else if(g.type==='durak'){
  var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
- html+='<div class="active-game-row" onclick="resumeDk(\''+g.code+'\')"><div class="info"><span class="label">🃏</span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
+ html+='<div class="active-game-row" onclick="resumeDk(\''+g.code+'\')">'+agInfo(g.type)+''+badge+exitBtn+'</div>';
  }
  else if(g.type==='filler'){
  var fillerBadge=g.phase==='waiting'?t('fillerWaiting'):g.my_turn?t('fillerYourTurn'):t('fillerOpponentTurn');
  var badge=g.phase==='playing'&&g.my_turn?'<span class="badge playing"> '+fillerBadge+'</span>':'<span class="badge"> '+fillerBadge+'</span>';
- html+='<div class="active-game-row" onclick="resumeFiller(\''+g.code+'\')"><div class="info"><span class="label">🟩</span><span class="code">'+g.code+'</span></div>'+badge+exitBtn+'</div>';
+ html+='<div class="active-game-row" onclick="resumeFiller(\''+g.code+'\')">'+agInfo(g.type)+''+badge+exitBtn+'</div>';
  }
  }
  if(offset>0) html+=`<button class="btn outline" onclick="fetchActiveGames(${Math.max(0,offset-25)})">${{ru:'Назад',uk:'Назад',en:'Previous'}[lang]}</button>`;
