@@ -425,7 +425,7 @@ function pdRenderDice(st){
 
  const cont = $('pdDice');
  // Reserve the label + dice row height without forcing a synchronous layout read.
- cont.style.minHeight = 'calc(36px + min(52px, 14vw))';
+ cont.style.minHeight = 'calc(36px + min(58px, 14.6vw))';
   cont.innerHTML = '';
   const label = document.createElement('div');
   label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--color-hit);font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';

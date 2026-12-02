@@ -1675,7 +1675,7 @@ check('if(cont._scorecardSig===scorecardSig)return;' in _pd_scorecard
       and 'const scorecardSig=JSON.stringify' in _pd_scorecard,
       "poker dice does not rebuild an unchanged scorecard on every roll")
 _pd_anim = _pd_src[_pd_src.index('async function pdAnimateBotTurn'): _pd_src.index('function pdToggleKeep')]
-check("cont.style.minHeight = 'calc(36px + min(52px, 14vw))';" in _pd_anim
+check("cont.style.minHeight = 'calc(36px + min(58px, 14.6vw))';" in _pd_anim
       and 'cont.offsetHeight' not in _pd_anim,
       "poker dice animation reserves height without forced layout")
 _pd_roll = _pd_src[_pd_src.index('async function pdShowGame'): _pd_src.index('function pdRenderScorecard')]
