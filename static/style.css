@@ -889,8 +889,13 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
    Calm neutral graphite, totals on top, soft zebra rows, 60px dice.
    Scoped to #pdArea: .pd-dot-die is shared with the backgammon centre. */
 .main:has(#pdArea[style=""]){background:#1c1d20}
+body:has(#pdArea[style=""]){background:#1c1d20}
+body:has(#pdArea[style=""]) .header{background:#1c1d20;border:0}
+body:has(#pdArea[style=""]) .header .sub{color:#8e8c87}
+body:has(#pdArea[style=""]) .status,body:has(#pdArea[style=""]) .status.battle{color:#a7a49e}
+body:has(#pdArea[style=""]) footer{background:#1c1d20;border-color:rgba(255,255,255,.06)}
 #pdArea[style=""]{color:#e6e4df;font-variant-numeric:tabular-nums}
-#pdArea{max-width:390px;box-sizing:border-box}
+#pdArea{max-width:430px;width:100%;box-sizing:border-box}
 #pdArea .pd-score-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;padding:2px 6px 10px}
 #pdArea .pd-score-head small{display:block;font-size:12px;color:#8e8c87}
 #pdArea .pd-score-head b{font-size:28px;font-weight:600;line-height:1.1}
@@ -898,10 +903,10 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 #pdArea .pd-score-head .mid{font-size:12px;color:#8e8c87;padding-bottom:6px}
 #pdArea .pd-score-head .me{color:#b9d3bd}
 #pdArea .pd-score-head .op{color:#d9b2a6}
-#pdArea .pd-scorecard{max-width:none;margin:0;border-collapse:separate;border-spacing:0;background:#242529;border-radius:18px;padding:6px 4px;font-size:14px}
-#pdArea .pd-scorecard th,#pdArea .pd-scorecard td{border:0;padding:5px 10px}
-#pdArea .pd-scorecard th{font-size:11px;font-weight:500;color:#8e8c87;padding:2px 10px 4px}
-#pdArea .pd-scorecard th.cat-score,#pdArea .pd-scorecard td.cat-score{width:48px;text-align:center}
+#pdArea .pd-scorecard{max-width:none;margin:0;border-collapse:separate;border-spacing:0;background:#242529;border-radius:18px;padding:8px 6px;font-size:16px}
+#pdArea .pd-scorecard th,#pdArea .pd-scorecard td{border:0;padding:8px 12px}
+#pdArea .pd-scorecard th{font-size:12px;font-weight:500;color:#8e8c87;padding:2px 10px 4px}
+#pdArea .pd-scorecard th.cat-score,#pdArea .pd-scorecard td.cat-score{width:56px;text-align:center}
 #pdArea .pd-scorecard td.cat-name{color:#e6e4df}
 #pdArea .pd-scorecard td.cat-score{font-weight:600}
 #pdArea .pd-scorecard td.me{color:#b9d3bd}
@@ -916,7 +921,7 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 #pdArea .pd-scorecard tr.available td.me .na{color:#a9c4ad}
 #pdArea .pd-scorecard tr.available:hover td,#pdArea .pd-scorecard tr.available:active td{background:rgba(169,196,173,.16)}
 #pdArea .pd-scorecard tr.available:focus-visible{outline:2px solid #a9c4ad;outline-offset:-2px}
-#pdArea .pd-scorecard tr.sum-row td{font-size:13px;color:#cfcbc3;font-weight:500;border-top:1px solid rgba(255,255,255,.08);border-radius:0}
+#pdArea .pd-scorecard tr.sum-row td{font-size:15px;color:#cfcbc3;font-weight:500;border-top:1px solid rgba(255,255,255,.08);border-radius:0}
 #pdArea .pd-scorecard tr.sum-row td.cat-name{color:#a7a49e}
 #pdArea .pd-scorecard tr.sum-row em{font-style:normal;font-size:12px;color:#6c6a65}
 #pdArea .pd-scorecard tr.sum-row td.done{color:#b9d3bd}
@@ -941,3 +946,29 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 #pdArea #pdActions .btn.success{background:#3a3c41;color:#f0eee9;border:0;padding:14px;font-size:16px;font-weight:600}
 #pdArea #pdActions .btn.outline{background:#242529;color:#a7a49e;border:0}
 #pdArea #pdActions .btn.primary{background:#a9c4ad;color:#1c1d20;border:0}
+
+/* Graphite for the rest of poker dice: opponent history, result box, end popup. */
+#pdArea .pd-opp-history-title,#pdArea .pd-opp-history-label{color:#8e8c87}
+#pdArea .pd-result{background:#242529;border:0;border-radius:14px;color:#e6e4df}
+#pdArea .pd-result .hand-name{color:#e6e4df}
+#pdArea .pd-result .hand-score{color:#a7a49e}
+#pdResultPopup.overlay{background:rgba(10,10,12,.72)}
+#pdResultPopup .modal{background:#1c1d20;color:#e6e4df;border:0;border-radius:22px;box-shadow:0 12px 40px rgba(0,0,0,.5);max-width:400px!important;font-variant-numeric:tabular-nums}
+#pdResultPopup h2{color:#f2f0eb;font-weight:600}
+#pdResultPopup .pd-scorecard{width:100%;max-width:none!important;border-collapse:separate;border-spacing:0;background:#242529;border-radius:16px;padding:6px 4px;font-size:15px}
+#pdResultPopup .pd-scorecard th,#pdResultPopup .pd-scorecard td{border:0;padding:6px 10px;color:#e6e4df}
+#pdResultPopup .pd-scorecard th{font-size:12px;font-weight:500;color:#8e8c87}
+#pdResultPopup .pd-scorecard td.cat-name,#pdResultPopup .pd-scorecard td:first-child{text-align:left;color:#a7a49e}
+#pdResultPopup .pd-scorecard tr:nth-child(even) td{background:rgba(255,255,255,.03)}
+#pdResultPopup .pd-scorecard td:first-child{border-radius:9px 0 0 9px}
+#pdResultPopup .pd-scorecard td:last-child{border-radius:0 9px 9px 0}
+#pdResultPopup .pd-scorecard tr.section-divider td{height:6px;padding:0;background:none}
+#pdResultPopup .pd-scorecard tr.bonus-row td{color:#8e8c87;font-size:13px}
+#pdResultPopup .pd-scorecard tr.total-row td{font-weight:600;border-top:1px solid rgba(255,255,255,.08);border-radius:0;background:none}
+#pdResultPopup .pd-scorecard tr.total-row.win td{color:#b9d3bd}
+#pdResultPopup .pd-scorecard tr.total-row.lose td{color:#d9b2a6}
+#pdResultPopup .pd-scorecard td:nth-child(3){color:#d9b2a6!important}
+#pdResultPopup .pd-scorecard td:nth-child(2){color:#b9d3bd}
+#pdResultPopup .btn{border-radius:14px;box-shadow:none;border:0;font-weight:600}
+#pdResultPopup .btn.success{background:#a9c4ad;color:#1c1d20}
+#pdResultPopup .btn.outline{background:#2e2f34;color:#a7a49e}
