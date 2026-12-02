@@ -1705,27 +1705,26 @@ check('const _statsNumberFormatters=Object.create(null);' in _poll_source
       "stats number formatters are reused by locale")
 check("if(key==='sb_name')" in _poll_source and "onblur=\"flushPlayerNamePreference()\"" in _poll_source,
       "player-name CloudStorage writes are debounced and flushed on blur")
-check('id="dkStats"' in _durak_html and '#dkTable{height:150px' in css_content
-      and '#dkHand{height:64px' in css_content,
-      "Durak v2 uses fixed 150px table, 64px hand and always-visible stats")
+_dk_js3 = open("static/durak.js").read()
+check('id="dkStats"' in _durak_html
+      and _durak_html.index('id="dkTable"') < _durak_html.index('id="dkHint"')
+      and "#dkTable{--w:" in css_content and "height:calc(var(--w)*1.4*1.3*2" in css_content
+      and "#dkHand{--w:" in css_content and "container-type:inline-size" in css_content,
+      "Durak felt table: fixed two-row table height, fanned hand sized by container")
+check('"take_pending"' in open("durak.py").read() and "st.take_pending" in _dk_js3
+      and "t('durakHintBeaten')" in _dk_js3 and _common_src.count("durakHintBeaten:") == 3,
+      "Durak throw hint tells a take apart from a full defence")
+check("\\uFE0E" in _dk_js3 and "dk-enter-me" in _dk_js3 and "@media (prefers-reduced-motion:reduce){.dk-enter-me" in css_content,
+      "Durak suits stay text glyphs; new table cards animate once and respect reduced motion")
 _durak_js = open("static/durak.js").read()
-check('dk-rank-chip' in _durak_js and 'dk-opponent-back' in _durak_js
-      and '.dk-card .dk-rank-chip{' in css_content
-      and '.dk-card{flex:0 0 auto;width:52px;height:76px;border:1px solid #c8a24a;border-radius:7px;background:#f8f1de' in css_content
-      and 'background:#c8a24a22;padding:1px 2px' in css_content
-      and 'background:radial-gradient(circle at 40% 30%,#1d6a50,#0e3f31)' in css_content
-      and 'border:2px dashed #c8a24a' in css_content
-      and '#dkTable{height:150px;min-height:150px;max-height:150px;box-sizing:border-box;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:center;gap:8px;overflow:hidden;margin:0 auto;padding:8px;border:2px solid #a98b4a;border-radius:10px;background:#1a4f3a}' in css_content
-      and '#dkArea.dk-wide-flat-table' in css_content and 'background:#123c2d' in css_content
-      and 'dk-opponent-count' in _durak_js and 'dk-opponent-backs' in _durak_js
-      and 'Array.from({length:Math.min(opponentCount,6)}' in _durak_js
-      and 'dk-phase-chip' in _durak_js
-      and '#dkInfo{display:flex;justify-content:space-between' in css_content
-      and '.dk-opponent-back{position:relative;flex:0 0 20px;width:20px;height:28px' in css_content
-      and '#dkTable .dk-pair{flex:0 0 auto;display:flex;align-items:center;gap:4px' in css_content
-      and "insertBefore($('dkTable'),$('dkHint'))" in _durak_js
-      and '#dkHand{height:64px;min-height:64px;max-height:64px;display:flex;flex-wrap:nowrap;gap:4px;align-items:center;overflow:hidden;padding:2px;margin:0 auto}' in css_content,
-      "Durak cards use cream chip-index faces and a green/gold deck back")
+check('dk-corner tl' in _durak_js and 'dk-corner br' in _durak_js and 'function dkFaceHtml(card)' in _durak_js
+      and '.dk-card{position:relative;display:block;flex:0 0 auto;width:var(--w,56px);aspect-ratio:5/7' in css_content
+      and 'background-color:#2c58a8' in css_content
+      and '#dkArea.dk-wide-flat-table' in css_content and 'radial-gradient(ellipse at 50% 42%,#2b8a4d' in css_content
+      and 'dk-opp-hand' in _durak_js and 'dk-trump-card' in _durak_js and 'dk-deck-top' in _durak_js
+      and 'dk-rank-chip' not in _durak_js and 'dk-phase-chip' not in _durak_js
+      and "insertBefore($('dkTable'),$('dkHint'))" not in _durak_js,
+      "Durak cards use white corner-index faces, a blue lattice back and the green felt table")
 check('.bg-checker.white{background:radial-gradient(circle,#e9e2d4 0 54%,#c9bfac 55% 60%,#e9e2d4 61%);border:0;' in css_content
       and '.bg-checker.black{background:radial-gradient(circle,#262626 0 54%,#474747 55% 60%,#262626 61%);border:0;' in css_content
       and '.bg-checker::after{' not in css_content

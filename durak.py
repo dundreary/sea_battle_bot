@@ -436,6 +436,10 @@ class DurakGame(BaseGame):
             "trump_card": dict(self.trump_card) if self.trump_card else None,
             "deck_count": len(self.deck) + (1 if self.trump_card is not None else 0),
             "take_ranks": list(self.take_ranks),
+            # Public facts for the table view: the defender announced «беру»,
+            # and how many cards lie face down in the discard pile («бито»).
+            "take_pending": bool(self.take_pending),
+            "discard_count": len(self.discard),
             "attack_count": self.attack_count,
             "attack_limit": self.attack_limit,
             "legal_actions": legal,

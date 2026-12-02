@@ -14,9 +14,20 @@ const DK_RANK_LABEL = {11:'J', 12:'Q', 13:'K', 14:'A'};
 
 function dkRank(card){ return DK_RANK_LABEL[card.rank] || String(card.rank); }
 function dkSuit(card){ return DK_SUIT_SYMBOL[card.suit] || card.suit; }
+function dkEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+// Card face: rank and suit in two opposite corners, a large suit (or the
+// court letter) in the middle. Shared by the table, the trump and the hand.
+function dkFaceHtml(card){
+ // U+FE0E keeps the suit a text glyph: iOS would draw ♥ as a colour emoji.
+ const r=dkRank(card), s=dkSuit(card)+'\uFE0E';
+ const court=card.rank>=11 && card.rank<=13;
+ return `<span class="dk-corner tl" aria-hidden="true"><b>${r}</b><i>${s}</i></span>`
+  + `<span class="dk-pip${court?' court':''}" aria-hidden="true">${court?r+'<i>'+s+'</i>':s}</span>`
+  + `<span class="dk-corner br" aria-hidden="true"><b>${r}</b><i>${s}</i></span>`;
+}
 function dkCardHtml(card, small){
  const cls = (['H','D'].indexOf(card.suit) >= 0 ? 'red' : 'black') + (small ? ' small' : '');
- return `<span class="dk-card ${cls}" role="img" aria-label="${dkRank(card)}${dkSuit(card)}"><span class="dk-rank-chip">${dkRank(card)}</span><span class="dk-suit">${dkSuit(card)}</span></span>`;
+ return `<span class="dk-card ${cls}" role="img" aria-label="${dkRank(card)}${dkSuit(card)}">${dkFaceHtml(card)}</span>`;
 }
 function dkValid(code, seq){ return code===dkCode && seq===dkSeq; }
 
@@ -31,7 +42,8 @@ function showDurak(){
  $('gameInfo').textContent='';
  setStatus('');
  $('actions').className='btn-row stack';
- const saved=localStorage.getItem('dk_game');
+ const rawSaved=localStorage.getItem('dk_game');
+ const saved=/^[A-Za-z0-9_-]{1,32}$/.test(rawSaved||'') ? rawSaved : null;
  const resumeHtml = saved ? `<div class="active-game-row" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="resumeDk('${saved}')"><div class="info"><span class="label">🃏</span><span class="code">${saved}</span></div><span class="badge playing"> ${t('durakContinue')}</span></div>` : '';
  $('actions').innerHTML = `
  ${resumeHtml}
@@ -106,7 +118,6 @@ function dkShowGame(st){
  hideAllGameAreas();
  $('actions').innerHTML='';
  $('dkArea').style.display='';
- $('dkArea').insertBefore($('dkTable'),$('dkHint'));
  $('dkArea').classList.add('dk-wide-flat-table');
  currentGameType='durak'; currentScreen='durak';
  try{ window.Telegram?.WebApp?.BackButton?.show(); }catch(e){}
@@ -166,37 +177,82 @@ async function dkRefreshState(){
  if(st.needs_bot_turn) dkRunBot();
 }
 
+// Seen table card ids, to animate only cards that just arrived (event-bound).
+let _dkSeenTable = null, _dkSeenCode = null;
+
+function dkSeat(name, role, status, statusCls, active){
+ return `<div class="dk-seat${active?' active':''}"><span class="dk-name">${name}</span>`
+  + (role?`<span class="dk-role">${role}</span>`:'')
+  + `<span class="dk-status ${statusCls}">${status||'&nbsp;'}</span></div>`;
+}
+
 function dkRender(st){
- const role = st.role==='attacker' ? t('durakRoleAttack') : t('durakRoleDefend');
- const mine = st.phase==='waiting' ? t('durakWaiting') :
-   (st.my_turn ? t('durakYourTurn') : t('durakOpponentTurn'));
- dkSetHtml('dkInfo', `<span class="dk-top-title"><b>${t('durak')}</b> · ${st.code}</span><span class="dk-phase-chip">${st.phase==='waiting'?mine:role+' · '+mine}</span>`);
- const opponentLabel={ru:'Соперник',uk:'Суперник',en:'Opponent'}[lang]||'Opponent';
+ const playing = st.phase!=='waiting' && st.phase!=='finished';
+ const meAttacker = st.role==='attacker';
+ const take = !!st.take_pending;
+ dkSetHtml('dkInfo', `<span class="dk-top-title"><b>${t('durak')}</b> · ${dkEsc(st.code)}</span>`);
+
+ // Opponent: fanned backs, seat label, deck with the trump under it, discard pile.
  const opponentCount=Math.max(0,Number(st.opponent_count)||0);
- const backs=Array.from({length:Math.min(opponentCount,6)},()=>'<span class="dk-opponent-back" aria-hidden="true"></span>').join('');
- const trump=st.trump_card?dkSuit(st.trump_card):'—';
- dkSetHtml('dkStats', `<div class="dk-opponent-count"><span>${opponentLabel}: <b>${opponentCount} ${t('durakCardsLeft')}</b></span><span> · ${t('durakDeck')}: <b>${Math.max(0,Number(st.deck_count)||0)}</b></span><span> · ${t('durakTrump')} ${trump}</span></div><div class="dk-opponent-backs" aria-hidden="true">${backs}</div>`);
+ const backs='<span class="dk-back" aria-hidden="true"></span>'.repeat(opponentCount);
+ const oppName = st.solo ? t('durakBot') : t('durakOpponent');
+ let oppStatus='', oppCls='';
+ if(st.phase==='waiting'){ oppStatus=t('durakWaiting'); oppCls='wait'; }
+ else if(playing && meAttacker && take){ oppStatus=t('durakTakeShort'); oppCls='take'; }
+ else if(playing && !st.my_turn){ oppStatus=t('durakMoves'); oppCls='turn'; }
+ const oppRole = playing ? (meAttacker ? t('durakDefends') : t('durakAttacks')) : '';
+ const deckCount=Math.max(0,Number(st.deck_count)||0);
+ const trumpSym = st.trump_suit ? (DK_SUIT_SYMBOL[st.trump_suit]||st.trump_suit) : '—';
+ const trumpRed = ['H','D'].indexOf(st.trump_suit)>=0;
+ let deck='';
+ if(st.trump_card) deck+=`<span class="dk-trump-card">${dkCardHtml(st.trump_card)}</span>`;
+ if(deckCount>1) deck+=`<span class="dk-back dk-deck-top" aria-hidden="true"><span class="dk-deck-count">${deckCount}</span></span>`;
+ if(!deck) deck=`<span class="dk-trump-big ${trumpRed?'red':'black'}" aria-hidden="true">${trumpSym}</span>`;
+ const discard=Math.max(0,Number(st.discard_count)||0);
+ const deckLabel=`${t('durakDeck')}: ${deckCount}, ${t('durakTrump')} ${trumpSym}`;
+ dkSetHtml('dkStats',
+  `<div class="dk-opp-hand" style="--n:${Math.max(1,opponentCount-1)}" role="img" aria-label="${oppName}: ${opponentCount} ${t('durakCardsLeft')}">${backs}</div>`
+  + `<div class="dk-mid">`
+  + dkSeat(`${oppName} <b>${opponentCount}</b>`, oppRole, oppStatus, oppCls, playing && !st.my_turn)
+  + `<div class="dk-deck" role="img" aria-label="${deckLabel}">${deck}</div>`
+  + `<div class="dk-seat dk-discard"><span class="dk-name">${t('durakBeaten')}</span><span class="dk-pile${discard?'':' empty'}" aria-hidden="true"></span><span class="dk-role">${discard}</span></div>`
+  + `</div>`);
+
+ // Table: attack cards in a grid, the defence card lies across the lower right.
+ const seen=(_dkSeenCode===st.code && _dkSeenTable) ? _dkSeenTable : null;
+ const now=new Set();
+ const enter=(card, mine)=>{
+  now.add(card.id);
+  return seen && !seen.has(card.id) ? (mine?' dk-enter-me':' dk-enter-opp') : '';
+ };
+ const iDefend = st.role==='defender';
+ const defending = iDefend && st.phase==='defend' && !take;
+ dkSetHtml('dkTable', st.table.map((pair,i)=>{
+  const selected = dkSelectedAttack===pair.id;
+  const aCls = enter(pair.attack, !iDefend);
+  const attack = (pair.defense || !defending)
+    ? `<span class="dk-slot-a${aCls}">${dkCardHtml(pair.attack)}</span>`
+    : `<button type="button" class="dk-attack dk-slot-a${aCls}${selected?' selected':''}" data-id="${pair.id}" aria-pressed="${selected}" aria-label="${t('durakAttack')} ${i+1}: ${dkRank(pair.attack)}${dkSuit(pair.attack)}">${dkCardHtml(pair.attack)}</button>`;
+  const defense = pair.defense ? `<span class="dk-slot-d${enter(pair.defense, iDefend)}">${dkCardHtml(pair.defense)}</span>` : '';
+  return `<span class="dk-pair">${attack}${defense}</span>`;
+ }).join(''));
+ _dkSeenTable=now; _dkSeenCode=st.code;
+
+ // Player: seat label and a one-line hint.
  let hint='';
  if(st.phase==='waiting') hint=t('durakCodeHint');
- else if(st.phase==='finished') hint='';
- else if(st.role==='attacker' && st.phase==='attack') hint=t('durakHintAttack');
- else if(st.role==='attacker' && st.phase==='throw') hint=t('durakHintThrow');
- else if(st.role==='defender' && st.phase==='defend') hint=t('durakHintDefend');
- else if(st.role==='defender' && st.phase==='throw') hint=t('durakHintWait');
- const handLabel={ru:'В руке',uk:'У руці',en:'In hand'}[lang]||'In hand';
- dkSetHtml('dkHint', `<span class="dk-hand-count">${handLabel} · ${st.hand.length}</span><span class="dk-hint-text">${hint}</span>`);
- if(!st.table.length){
- dkSetHtml('dkTable', `<span style="color:var(--text-hint);font-size:13px">${t('durakTable')}: —</span>`);
- } else {
- dkSetHtml('dkTable', st.table.map((pair,i)=>{
- const selected = dkSelectedAttack===pair.id;
- const attack = pair.defense
-   ? dkCardHtml(pair.attack)
-   : `<button type="button" class="dk-attack${selected?' selected':''}" data-id="${pair.id}" aria-pressed="${selected}" aria-label="${t('durakAttack')} ${i+1}">${dkCardHtml(pair.attack)}</button>`;
- const defense = pair.defense ? dkCardHtml(pair.defense) : '<span class="dk-card-slot" aria-hidden="true"></span>';
- return `<span class="dk-pair">${attack}<span class="dk-pair-marker" aria-hidden="true">→</span>${defense}</span>`;
- }).join(''));
- }
+ else if(meAttacker && st.phase==='attack') hint=t('durakHintAttack');
+ else if(meAttacker && st.phase==='defend') hint=t('durakHintOppDefends');
+ else if(meAttacker && st.phase==='throw') hint=take ? t('durakHintThrow') : t('durakHintBeaten');
+ else if(iDefend && st.phase==='defend') hint=take ? t('durakHintYouTake') : t('durakHintDefend');
+ else if(iDefend && st.phase==='throw') hint=take ? t('durakHintYouTake') : t('durakHintYouBeat');
+ else if(iDefend && st.phase==='attack') hint=t('durakHintWait');
+ let myStatus='', myCls='';
+ if(playing && iDefend && take){ myStatus=t('durakTakeShort'); myCls='take'; }
+ else if(playing && st.my_turn){ myStatus=t('durakYourTurn'); myCls='turn'; }
+ const myRole = playing ? (meAttacker ? t('durakYouAttack') : t('durakYouDefend')) : '';
+ dkSetHtml('dkHint', `<div class="dk-me">${dkSeat(`${t('durakYou')} <b>${st.hand.length}</b>`, myRole, myStatus, myCls, playing && st.my_turn)}</div><div class="dk-hint-text">${hint}</div>`);
+
  const legalIds=new Set((st.legal_actions||[]).map(a=>a.card_id).filter(v=>v!=null));
  const handActive=legalIds.size>0;
  const hand=$('dkHand');
@@ -218,21 +274,21 @@ function dkRender(st){
  }
  });
  }
- dkSetHtml('dkHand', st.hand.length
-   ? st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', '+t('durakCardAvailable'):''}" ${legalIds.has(c.id)?'':'disabled'}><span class="dk-rank-chip">${dkRank(c)}</span><span class="dk-suit">${dkSuit(c)}</span></button>`).join('')
-   : `<span style="color:var(--text-hint);font-size:13px">—</span>`);
+ hand.style.setProperty('--n', String(Math.max(1, st.hand.length-1)));
+ dkSetHtml('dkHand', st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', '+t('durakCardAvailable'):''}" ${legalIds.has(c.id)?'':'disabled'}>${dkFaceHtml(c)}</button>`).join(''));
+
  const acts=[];
  for(const a of st.legal_actions){
- if(a.action==='take') acts.push(`<button class="btn outline" onclick="dkAct('take')">${t('durakTake')}</button>`);
- if(a.action==='end_attack') acts.push(`<button class="btn primary" onclick="dkAct('end_attack')">${t('durakEnd')}</button>`);
+ if(a.action==='take') acts.push(`<button class="btn dk-btn-take" onclick="dkAct('take')">${t('durakTakeShort')}</button>`);
+ if(a.action==='end_attack') acts.push(`<button class="btn primary" onclick="dkAct('end_attack')">${take?t('durakPass'):t('durakBeaten')}</button>`);
  }
  let info = '';
  if(st.phase==='waiting'){
- info = `<span style="color:var(--text-hint);font-size:13px">${t('durakCode')}: ${st.code}</span>`;
+ info = `<span class="dk-code-line">${t('durakCode')}: ${dkEsc(st.code)}</span>`;
  acts.push(`<button class="btn primary" onclick="shareGameLink(dkCode)">${t('durakInvite')}</button>`);
  }
  acts.push(`<button class="btn outline" onclick="dkMinimize()">${t('quit')}</button>`);
- if(st.phase!=='waiting' && st.phase!=='finished'){
+ if(playing){
  acts.push(`<button class="btn outline" onclick="dkSurrender()">${t('surrender')}</button>`);
  }
  dkSetHtml('dkActions', info + acts.join(''));
@@ -323,7 +379,7 @@ function dkMinimize(){
 function dkSurrender(){
  const code=dkCode, seq=dkSeq, revision=dkState && dkState.revision;
  if(!code) return;
- confirmDialog(t('surrender'),{ru:'Сдаться и завершить партию?',uk:'Здатися та завершити партію?',en:'Surrender and end this game?'}[lang],async()=>{
+ confirmDialog(t('surrender'),t('durakSurrenderAsk'),async()=>{
  const res=await api('/api/durak_surrender',{code,revision});
  if(!dkValid(code,seq)) return;
  if(res===null){ showRetry(t('error'), ()=>dkSurrender()); return; }
