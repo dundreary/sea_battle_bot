@@ -238,20 +238,12 @@ function dkRender(st){
  }).join(''));
  _dkSeenTable=now; _dkSeenCode=st.code;
 
- // Player: seat label and a one-line hint.
- let hint='';
- if(st.phase==='waiting') hint=t('durakCodeHint');
- else if(meAttacker && st.phase==='attack') hint=t('durakHintAttack');
- else if(meAttacker && st.phase==='defend') hint=t('durakHintOppDefends');
- else if(meAttacker && st.phase==='throw') hint=take ? t('durakHintThrow') : t('durakHintBeaten');
- else if(iDefend && st.phase==='defend') hint=take ? t('durakHintYouTake') : t('durakHintDefend');
- else if(iDefend && st.phase==='throw') hint=take ? t('durakHintYouTake') : t('durakHintYouBeat');
- else if(iDefend && st.phase==='attack') hint=t('durakHintWait');
+ // Player: seat label only (no hint text).
  let myStatus='', myCls='';
  if(playing && iDefend && take){ myStatus=t('durakTakeShort'); myCls='take'; }
  else if(playing && st.my_turn){ myStatus=t('durakYourTurn'); myCls='turn'; }
  const myRole = playing ? (meAttacker ? t('durakYouAttack') : t('durakYouDefend')) : '';
- dkSetHtml('dkHint', `<div class="dk-me">${dkSeat(`${t('durakYou')} <b>${st.hand.length}</b>`, myRole, myStatus, myCls, playing && st.my_turn)}</div><div class="dk-hint-text">${hint}</div>`);
+ dkSetHtml('dkHint', `<div class="dk-me">${dkSeat(`${t('durakYou')} <b>${st.hand.length}</b>`, myRole, myStatus, myCls, playing && st.my_turn)}</div>`);
 
  const legalIds=new Set((st.legal_actions||[]).map(a=>a.card_id).filter(v=>v!=null));
  const handActive=legalIds.size>0;
@@ -293,7 +285,7 @@ function dkRender(st){
  if(playing){
  subs.push(`<button class="btn outline" onclick="dkSurrender()">${t('surrender')}</button>`);
  }
- dkSetHtml('dkActions', info + acts.join('') + `<div class="dk-sub-actions">${subs.join('')}</div>`);
+ dkSetHtml('dkActions', info + `<div class="dk-main-slot">${acts.join('')}</div>` + `<div class="dk-sub-actions">${subs.join('')}</div>`);
 }
 
 function dkAfter(res, code, seq){

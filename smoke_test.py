@@ -1712,8 +1712,8 @@ check('id="dkStats"' in _durak_html
       and "#dkHand{--w:" in css_content and "container-type:inline-size" in css_content,
       "Durak felt table: fixed two-row table height, fanned hand sized by container")
 check('"take_pending"' in open("durak.py").read() and "st.take_pending" in _dk_js3
-      and "t('durakHintBeaten')" in _dk_js3 and _common_src.count("durakHintBeaten:") == 3,
-      "Durak throw hint tells a take apart from a full defence")
+      and "dk-hint-text" not in _dk_js3,
+      "Durak: take_pending in state; hint text above the hand removed (owner request)")
 check("\\uFE0E" in _dk_js3 and "dk-enter-me" in _dk_js3 and "@media (prefers-reduced-motion:reduce){.dk-enter-me" in css_content,
       "Durak suits stay text glyphs; new table cards animate once and respect reduced motion")
 _durak_js = open("static/durak.js").read()

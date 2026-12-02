@@ -1050,6 +1050,15 @@ function initTG(){
   return;
  }
  tg.ready(); tg.expand();
+ // Full screen, no swipe-down minimise. Each call needs a newer Bot API, so each is guarded.
+ try{tg.disableVerticalSwipes?.();}catch(e){}
+ try{if(tg.requestFullscreen && !tg.isFullscreen) tg.requestFullscreen();}catch(e){}
+ const applyTgInsets=()=>{try{
+  const a=tg.safeAreaInset||{}, c=tg.contentSafeAreaInset||{};
+  document.documentElement.style.setProperty('--tg-top',((a.top||0)+(c.top||0))+'px');
+ }catch(e){}};
+ applyTgInsets();
+ try{tg.onEvent?.('safeAreaChanged',applyTgInsets);tg.onEvent?.('contentSafeAreaChanged',applyTgInsets);tg.onEvent?.('fullscreenChanged',applyTgInsets);}catch(e){}
  const applyTelegramTheme=()=>{
   // A manually selected theme always takes precedence over Telegram colours.
   if(localStorage.getItem('sb_theme')) return;

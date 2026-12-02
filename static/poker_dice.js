@@ -181,6 +181,7 @@ async function pdShowGame(st){
  $('pdResult').innerHTML='';
  $('pdOppHistory').innerHTML='';
 
+ if(st.phase!=='finished') pdDropResultPopup();
  if(st.phase==='finished'){
  stopGamePoll('poker_dice');
  localStorage.removeItem('pd_game');
@@ -328,6 +329,8 @@ function pdRenderDice(st){
  cont.appendChild(label);
 
  const showDice = showOpp ? (st.opponent_dice||[]) : dice;
+ // Nothing thrown yet (first turn): no ghost dice, just the label above the Roll button.
+ if(showOpp && !showDice.length){ label.textContent = t('pdYourHand'); label.className='pd-hand-label'; label.style.color='#8e8c87'; return; }
  for(let i=0;i<5;i++){
  const die=document.createElement('div');
  die.className='pd-dot-die';
@@ -594,17 +597,13 @@ function pdRenderActions(st){
  }
  // Messaging is available only in a multiplayer game.
  if(!st.solo){
- html += `<div class="btn-row" style="margin-top:8px">
- <button class="btn outline" onclick="sendOpponentMessage('poker_dice',pdCode,pdState)">${t('message')}</button>
- <button class="btn outline" onclick="leavePdGame()">${t('minimize')}</button>
- </div>`;
- html += `<button class="btn outline" onclick="pdSurrender()">${t('surrender')}</button>`;
- }else{
- html += `<div class="btn-row" style="margin-top:8px">
- <button class="btn outline" onclick="pdSurrender()">${t('quit')}</button>
- <button class="btn outline" onclick="leavePdGame()" title="${t('gameSaved')}">${t('minimize')}</button>
- </div>`;
+ html += `<button class="btn outline" onclick="sendOpponentMessage('poker_dice',pdCode,pdState)">${t('message')}</button>`;
  }
+ // Quit = leave to the menu (game stays saved); Surrender ends the game.
+ html += `<div class="btn-row" style="margin-top:8px">
+ <button class="btn outline" onclick="leavePdGame()" title="${t('gameSaved')}">${t('quit')}</button>
+ <button class="btn outline" onclick="pdSurrender()">${t('surrender')}</button>
+ </div>`;
 
  el.innerHTML = html;
 }
@@ -740,6 +739,10 @@ function pdAfterOpeningRoll(){
  // here used to close that popup early and race the visible result.
 }
 
+function pdDropResultPopup(){
+ if(_pdResultPopupEl){ document.removeEventListener('keydown', _pdResultPopupEl._onKey); _pdResultPopupEl.remove(); _pdResultPopupEl=null; }
+}
+
 function pdRenderResult(st){
  const div=$('pdResult');
  // Clear other pd areas so only result is visible, collapse min-heights
@@ -838,6 +841,7 @@ function closePdResultPopup(){
 }
 
 function leavePdGame(){
+ pdDropResultPopup();
  stopGamePoll('poker_dice');
  pdAnimating=false;
  // pd_game code stays in localStorage so the main menu's active-games bar can resume it
