@@ -880,3 +880,53 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 .active-game-row .ag-icon{width:28px;height:28px;flex:none;border-radius:7px;display:block}
 .active-game-row .info{display:flex;align-items:center;gap:8px;min-width:0}
 .active-game-row .ag-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- Poker dice: «Графит, мягкая зебра» (owner's choice 2026-12-03) ----
+   Calm neutral graphite, totals on top, soft zebra rows, 60px dice.
+   Scoped to #pdArea: .pd-dot-die is shared with the backgammon centre. */
+.main:has(#pdArea[style=""]){background:#1c1d20}
+#pdArea[style=""]{color:#e6e4df;font-variant-numeric:tabular-nums}
+#pdArea{max-width:390px;box-sizing:border-box}
+#pdArea .pd-score-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;padding:2px 6px 10px}
+#pdArea .pd-score-head small{display:block;font-size:12px;color:#8e8c87}
+#pdArea .pd-score-head b{font-size:28px;font-weight:600;line-height:1.1}
+#pdArea .pd-score-head .r{text-align:right}
+#pdArea .pd-score-head .mid{font-size:12px;color:#8e8c87;padding-bottom:6px}
+#pdArea .pd-score-head .me{color:#b9d3bd}
+#pdArea .pd-score-head .op{color:#d9b2a6}
+#pdArea .pd-scorecard{max-width:none;margin:0;border-collapse:separate;border-spacing:0;background:#242529;border-radius:18px;padding:6px 4px;font-size:14px}
+#pdArea .pd-scorecard th,#pdArea .pd-scorecard td{border:0;padding:5px 10px}
+#pdArea .pd-scorecard th{font-size:11px;font-weight:500;color:#8e8c87;padding:2px 10px 4px}
+#pdArea .pd-scorecard th.cat-score,#pdArea .pd-scorecard td.cat-score{width:48px;text-align:center}
+#pdArea .pd-scorecard td.cat-name{color:#e6e4df}
+#pdArea .pd-scorecard td.cat-score{font-weight:600}
+#pdArea .pd-scorecard td.me{color:#b9d3bd}
+#pdArea .pd-scorecard td.op{color:#d9b2a6}
+#pdArea .pd-scorecard .na{color:#55544f;font-weight:400}
+#pdArea .pd-scorecard tr.z td{background:rgba(255,255,255,.03)}
+#pdArea .pd-scorecard tr td:first-child{border-radius:9px 0 0 9px}
+#pdArea .pd-scorecard tr td:last-child{border-radius:0 9px 9px 0}
+#pdArea .pd-scorecard tr.used td.cat-name{color:#a7a49e}
+#pdArea .pd-scorecard tr.available td.cat-name{color:#f2f0eb}
+#pdArea .pd-scorecard tr.used td.cat-name,#pdArea .pd-scorecard tr:not(.available):not(.used) td.cat-name{font-weight:400}
+#pdArea .pd-scorecard tr.available td.me .na{color:#a9c4ad}
+#pdArea .pd-scorecard tr.available:hover td,#pdArea .pd-scorecard tr.available:active td{background:rgba(169,196,173,.16)}
+#pdArea .pd-scorecard tr.available:focus-visible{outline:2px solid #a9c4ad;outline-offset:-2px}
+#pdArea .pd-scorecard tr.sum-row td{font-size:13px;color:#cfcbc3;font-weight:500;border-top:1px solid rgba(255,255,255,.08);border-radius:0}
+#pdArea .pd-scorecard tr.sum-row td.cat-name{color:#a7a49e}
+#pdArea .pd-scorecard tr.sum-row em{font-style:normal;font-size:12px;color:#6c6a65}
+#pdArea .pd-scorecard tr.sum-row td.done{color:#b9d3bd}
+#pdArea .pd-scorecard tr.section-divider td{border:0;padding:0;height:8px;background:none}
+#pdArea .pd-hand-label{color:#8e8c87!important;font-weight:500!important;font-size:12.5px!important}
+#pdArea #pdDice{max-width:none;justify-content:center;gap:8px;margin:8px auto 16px}
+#pdArea .pd-dot-die{width:min(58px,14.6vw);height:min(58px,14.6vw);border:0;border-radius:16px;background:#2e2f34;box-shadow:none}
+#pdArea .pd-dot-die .dot{width:10px;height:10px;background:#dcd9d2;box-shadow:none}
+#pdArea .pd-dot-die.kept{box-shadow:0 0 0 2px #a9c4ad;background:#2e2f34}
+#pdArea .pd-dot-die.kept .dot{background:#c6dccb}
+#pdArea .pd-dot-die.opponent-result{box-shadow:none}
+#pdArea .pd-dot-die.opponent-result .dot{background:#d9b2a6}
+#pdArea .pd-dot-die:hover{transform:none}
+#pdArea #pdActions .btn{border-radius:14px;font-weight:500;box-shadow:none}
+#pdArea #pdActions .btn.success{background:#3a3c41;color:#f0eee9;border:0;padding:14px;font-size:16px;font-weight:600}
+#pdArea #pdActions .btn.outline{background:#242529;color:#a7a49e;border:0}
+#pdArea #pdActions .btn.primary{background:#a9c4ad;color:#1c1d20;border:0}

@@ -26,9 +26,9 @@ function pdDieInner(){
 
 const PD_CATEGORIES = ['ones','twos','threes','fours','fives','sixes','pair','two_pairs','three_of_kind','four_of_kind','full_house','small_straight','large_straight','five_of_kind','chance'];
 const PD_CAT_NAMES = {
- ru: ['Единицы','Двойки','Тройки','Четверки','Пятерки','Шестерки','Пара','Две пары','Тройка','Каре','Фулл-хаус','М.стрит','Б.стрит','Покер','Шанс'],
- en: ['Ones','Twos','Threes','Fours','Fives','Sixes','One Pair','Two Pairs','Three of a Kind','Four of a Kind','Full House','S.Strt','L.Strt','Five of a Kind','Chance'],
- uk: ['Очки','Двійки','Трійки','Четвірки',"П'ятірки",'Шістки','Пара','Дві пари','Трійка','Каре','Фулл-хаус','М.стрит','В.стрит','Покер','Шанс'],
+ ru: ['Единицы','Двойки','Тройки','Четверки','Пятерки','Шестерки','Пара','Две пары','Тройка','Каре','Фулл-хаус','Малый стрит','Большой стрит','Покер','Шанс'],
+ en: ['Ones','Twos','Threes','Fours','Fives','Sixes','One Pair','Two Pairs','Three of a Kind','Four of a Kind','Full House','Sm. Straight','Lg. Straight','Five of a Kind','Chance'],
+ uk: ['Очки','Двійки','Трійки','Четвірки',"П'ятірки",'Шістки','Пара','Дві пари','Трійка','Каре','Фулл-хаус','Малий стрит','Великий стрит','Покер','Шанс'],
 };
 function catName(id){ const i=PD_CATEGORIES.indexOf(id); return PD_CAT_NAMES[lang]?.[i]||id; }
 
@@ -246,40 +246,49 @@ function pdRenderScorecard(st){
  table.className = 'pd-scorecard';
  table.id = 'pdScorecardEl';
 
- let html = `<tr><th class="cat-name">${t('pdScorecard')||'Табло'}</th><th class="cat-score">${t('pdScoreBtn')||'Очки'}</th><th class="cat-score" style="color:var(--text-hint)">${t('pdOpp')||'Сопер.'}</th></tr>`;
+ // Graphite look (owner's choice 2026-12-03): totals on top, soft zebra,
+ // «Сумма верха из 63» instead of a bonus status line; +35 just lands in the total.
+ const oppLabel = st.solo ? t('pdScoreBot') : t('pdScoreOpp');
+ const filled = Object.values(scAll).filter(v => v !== null && v !== undefined).length;
+ const turnNo = Math.min(PD_CATEGORIES.length, filled + 1);
+ const head = document.createElement('div');
+ head.className = 'pd-score-head';
+ head.innerHTML = `<div><small>${t('pdScoreYou')}</small><b class="me">${st.total_score}</b></div>`
+  + `<div class="mid">${t('pdTurnShort')} ${turnNo} / ${PD_CATEGORIES.length}</div>`
+  + `<div class="r"><small>${oppLabel}</small><b class="op">${st.opponent_total_score}</b></div>`;
+ cont.appendChild(head);
 
- const renderCat = (catId) => {
+ let html = `<tr class="head-row"><th class="cat-name"></th><th class="cat-score">${t('pdScoreYou')}</th><th class="cat-score">${oppLabel}</th></tr>`;
+
+ const renderCat = (catId, zebra) => {
  const myVal = scAll[catId];
  const oppVal = oppScAll[catId];
  const canScore = categoriesLeft.includes(catId) && st.my_turn && !st.scored && st.dice && st.dice.length > 0;
  const cls = canScore ? 'available': (myVal !== null ? 'used': '');
- const myDisplay = myVal !== null ? myVal : (canScore ? '-': '');
- const oppDisplay = oppVal !== null ? oppVal : (oppVal === null ? '': oppVal);
+ const empty = '<span class="na">·</span>';
+ const myDisplay = (myVal !== null && myVal !== undefined) ? myVal : empty;
+ const oppDisplay = (oppVal !== null && oppVal !== undefined) ? oppVal : empty;
 
- html += `<tr class="${cls}" data-cat="${catId}">`;
+ html += `<tr class="${cls}${zebra?' z':''}" data-cat="${catId}">`;
  html += `<td class="cat-name">${catName(catId)}</td>`;
- html += `<td class="cat-score">${myDisplay}</td>`;
- html += `<td class="cat-score" style="color:var(--text-hint)">${oppDisplay}</td>`;
+ html += `<td class="cat-score me">${myDisplay}</td>`;
+ html += `<td class="cat-score op">${oppDisplay}</td>`;
  html += `</tr>`;
  };
 
  // Upper section
- for(let i = 0; i < 6; i++) renderCat(PD_CATEGORIES[i]);
+ for(let i = 0; i < 6; i++) renderCat(PD_CATEGORIES[i], i % 2 === 1);
 
  // Bonus row
- const bonus = st.bonus;
- const upperSum = st.upper_sum || 0;
- html += `<tr class="bonus-row"><td> ${t('pdBonus')||'Бонус'} (>=63=+35)</td><td>${bonus ? '+35': upperSum+'/63'}</td><td style="color:var(--text-hint)">${st.opponent_bonus ? '+35': (st.opponent_upper_sum||0)+'/63'}</td></tr>`;
+ const upperSum = st.upper_sum || 0, oppUpper = st.opponent_upper_sum || 0;
+ html += `<tr class="sum-row"><td class="cat-name">${t('pdUpperSum')} <em>${t('pdOf63')}</em></td><td class="${upperSum>=63?'done':''}">${upperSum}</td><td class="${oppUpper>=63?'done':''}">${oppUpper}</td></tr>`;
 
  // Divider
  html += `<tr class="section-divider"><td colspan="3"></td></tr>`;
 
  // Lower section
- for(let i = 6; i < PD_CATEGORIES.length; i++) renderCat(PD_CATEGORIES[i]);
+ for(let i = 6; i < PD_CATEGORIES.length; i++) renderCat(PD_CATEGORIES[i], (i - 6) % 2 === 1);
 
- // Total row
- const totalCls = st.total_score > st.opponent_total_score ? 'total-row win': st.total_score < st.opponent_total_score ? 'total-row lose': 'total-row';
- html += `<tr class="${totalCls}"><td>Σ ${t('pdTotal')||'Итого'}</td><td>${st.total_score}</td><td>${st.opponent_total_score}</td></tr>`;
 
  table.innerHTML = html;
  cont.appendChild(table);
@@ -314,6 +323,7 @@ function pdRenderDice(st){
  }
  const label = document.createElement('div');
  label.style.cssText = 'width:100%;text-align:center;font-size:13px;color:'+labelColor+';font-weight:600;margin-bottom:6px;margin-top:10px;height:20px;line-height:20px;overflow:hidden';
+ label.className = 'pd-hand-label' + (showOpp ? ' opp' : '');
  label.textContent = labelText;
  cont.appendChild(label);
 
