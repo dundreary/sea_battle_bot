@@ -364,7 +364,7 @@ class DurakGame(BaseGame):
                 return {"action": "defend", "attack_id": chosen["attack_id"],
                         "card_id": chosen["card_id"]}
             cards = {c["id"]: c for c in self._hand(pnum)}
-            attack_ranks = {entry["id"]: entry["rank"] for entry in self.table}
+            attack_ranks = {entry["id"]: entry["attack"]["rank"] for entry in self.table}
             # Defend the hardest attack first with the cheapest card that beats it.
             options.sort(key=lambda o: (
                 -attack_ranks[o["attack_id"]],

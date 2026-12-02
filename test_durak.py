@@ -230,6 +230,19 @@ class DurakEngineTests(unittest.TestCase):
         g2.defend(200, 1, 3)         # rank 13 is now a legal throw-in rank
         self.assertIn(2, g2._attack_options(1))
 
+    def test_normal_bot_defends_after_player_attack(self):
+        # Regression: the smart defence read entry["rank"], which table entries
+        # do not have, so the bot crashed instead of beating the card.
+        g = self.setup_table([card(1, 9, "H"), card(3, 6, "C")],
+                             [card(2, 12, "H"), card(4, 7, "S")])
+        g.solo = True
+        g.difficulty = 2
+        g.player2_id = 0
+        g.attack(100, 1)
+        state = g.bot_turn()
+        self.assertIsNotNone(state)
+        self.assertEqual(g.table[0]["defense"]["id"], 2)  # cheapest non-trump that beats 9H
+
     def test_no_secret_leak_in_state(self):
         g = self.setup_table([card(1, 10, "H")], [card(2, 13, "H")])
         st = g.get_state(1)

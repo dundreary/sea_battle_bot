@@ -213,8 +213,8 @@ function dkRender(st){
  dkSetHtml('dkStats',
   `<div class="dk-opp-hand" style="--n:${Math.max(1,opponentCount-1)}" role="img" aria-label="${oppName}: ${opponentCount} ${t('durakCardsLeft')}">${backs}</div>`
   + `<div class="dk-mid">`
-  + dkSeat(`${oppName} <b>${opponentCount}</b>`, oppRole, oppStatus, oppCls, playing && !st.my_turn)
   + `<div class="dk-deck" role="img" aria-label="${deckLabel}">${deck}</div>`
+  + dkSeat(`${oppName} <b>${opponentCount}</b>`, oppRole, oppStatus, oppCls, playing && !st.my_turn)
   + `<div class="dk-seat dk-discard"><span class="dk-name">${t('durakBeaten')}</span><span class="dk-pile${discard?'':' empty'}" aria-hidden="true"></span><span class="dk-role">${discard}</span></div>`
   + `</div>`);
 
@@ -277,21 +277,23 @@ function dkRender(st){
  hand.style.setProperty('--n', String(Math.max(1, st.hand.length-1)));
  dkSetHtml('dkHand', st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', '+t('durakCardAvailable'):''}" ${legalIds.has(c.id)?'':'disabled'}>${dkFaceHtml(c)}</button>`).join(''));
 
- const acts=[];
+ // Main move (Беру / Бито / Пас) spans the full width on top; quit and
+ // surrender sit in one row under it.
+ const acts=[], subs=[];
  for(const a of st.legal_actions){
- if(a.action==='take') acts.push(`<button class="btn dk-btn-take" onclick="dkAct('take')">${t('durakTakeShort')}</button>`);
- if(a.action==='end_attack') acts.push(`<button class="btn primary" onclick="dkAct('end_attack')">${take?t('durakPass'):t('durakBeaten')}</button>`);
+ if(a.action==='take') acts.push(`<button class="btn dk-btn-take dk-btn-main" onclick="dkAct('take')">${t('durakTakeShort')}</button>`);
+ if(a.action==='end_attack') acts.push(`<button class="btn primary dk-btn-main" onclick="dkAct('end_attack')">${take?t('durakPass'):t('durakBeaten')}</button>`);
  }
  let info = '';
  if(st.phase==='waiting'){
  info = `<span class="dk-code-line">${t('durakCode')}: ${dkEsc(st.code)}</span>`;
- acts.push(`<button class="btn primary" onclick="shareGameLink(dkCode)">${t('durakInvite')}</button>`);
+ acts.push(`<button class="btn primary dk-btn-main" onclick="shareGameLink(dkCode)">${t('durakInvite')}</button>`);
  }
- acts.push(`<button class="btn outline" onclick="dkMinimize()">${t('quit')}</button>`);
+ subs.push(`<button class="btn outline" onclick="dkMinimize()">${t('quit')}</button>`);
  if(playing){
- acts.push(`<button class="btn outline" onclick="dkSurrender()">${t('surrender')}</button>`);
+ subs.push(`<button class="btn outline" onclick="dkSurrender()">${t('surrender')}</button>`);
  }
- dkSetHtml('dkActions', info + acts.join(''));
+ dkSetHtml('dkActions', info + acts.join('') + `<div class="dk-sub-actions">${subs.join('')}</div>`);
 }
 
 function dkAfter(res, code, seq){
