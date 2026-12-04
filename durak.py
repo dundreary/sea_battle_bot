@@ -231,6 +231,7 @@ class DurakGame(BaseGame):
         if not self.take_pending:
             self.phase = PHASE_DEFEND
         self.revision += 1
+        self._auto_close_take()
         return self.get_state(pnum)
 
     def defend(self, uid: int, attack_id: int, card_id: int,
@@ -279,6 +280,8 @@ class DurakGame(BaseGame):
         self.phase = PHASE_THROW
         self.revision += 1
         self._maybe_finish()
+        if self.phase != PHASE_FINISHED:
+            self._auto_close_take()
         return self.get_state(pnum)
 
     def end_attack(self, uid: int, revision: Optional[int] = None) -> Optional[Dict[str, Any]]:
@@ -289,6 +292,18 @@ class DurakGame(BaseGame):
             return None
         if not self.take_pending and any(e["defense"] is None for e in self.table):
             return None  # defender still has to answer every attack card
+        self._close_kon()
+        return self.get_state(pnum)
+
+    def _auto_close_take(self) -> None:
+        """After «беру», close the kon by itself once the attacker has nothing
+        left to throw in. Otherwise the defender waits with no buttons at all
+        until the attacker presses «Пас»."""
+        if (self.take_pending and self.phase == PHASE_THROW
+                and not self._attack_options(self.attacker)):
+            self._close_kon()
+
+    def _close_kon(self) -> None:
         for entry in self.table:
             if self.take_pending:
                 # Cards thrown in after a take belong to the defender too.
@@ -312,7 +327,6 @@ class DurakGame(BaseGame):
         self.phase = PHASE_ATTACK
         self.revision += 1
         self._maybe_finish()
-        return self.get_state(pnum)
 
     def surrender(self, uid: int) -> Optional[Dict[str, Any]]:
         pnum = self._member(uid)

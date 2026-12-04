@@ -69,7 +69,7 @@ class DurakEngineTests(unittest.TestCase):
 
     def test_take_keeps_attacker_and_allows_second_attack(self):
         g = self.setup_table(
-            [card(1, 10, "H"), card(2, 10, "D")],
+            [card(1, 10, "H"), card(2, 10, "D"), card(5, 10, "C")],
             [card(3, 14, "H")],
         )
         g.attack(100, 1)
@@ -169,7 +169,7 @@ class DurakEngineTests(unittest.TestCase):
 
     def test_taken_cards_include_previously_beaten_pairs(self):
         g = self.setup_table(
-            [card(1, 10, "H"), card(2, 10, "D")],
+            [card(1, 10, "H"), card(2, 10, "D"), card(5, 13, "C")],
             [card(3, 13, "H"), card(4, 6, "C")],
         )
         g.attack(100, 1)
@@ -192,6 +192,33 @@ class DurakEngineTests(unittest.TestCase):
         g.end_attack(100)
         self.assertIn(2, [c["id"] for c in g.hands[2]])
         self.assertEqual(g.discard, [])
+
+    def test_take_closes_kon_when_attacker_cannot_throw_more(self):
+        # 8♣ attack, «беру», 8♥ thrown in: nothing else fits, so the kon
+        # closes by itself instead of leaving the defender with no buttons.
+        g = self.setup_table(
+            [card(1, 8, "C"), card(2, 8, "H"), card(4, 12, "D")],
+            [card(3, 6, "H")],
+        )
+        g.attack(100, 1)
+        g.take(200)
+        self.assertEqual(g.phase, PHASE_THROW)  # 8♥ can still be thrown in
+        g.attack(100, 2)
+        self.assertEqual(g.phase, PHASE_ATTACK)
+        self.assertFalse(g.take_pending)
+        self.assertEqual(g.attacker, 1)
+        self.assertTrue({1, 2, 3} <= {c["id"] for c in g.hands[2]})
+
+    def test_take_closes_kon_at_once_when_nothing_to_throw(self):
+        g = self.setup_table(
+            [card(1, 8, "C"), card(4, 12, "D")],
+            [card(3, 6, "H")],
+        )
+        g.attack(100, 1)
+        g.take(200)
+        self.assertEqual(g.phase, PHASE_ATTACK)
+        self.assertEqual(g.attacker, 1)
+        self.assertIn(1, [c["id"] for c in g.hands[2]])
 
     def test_take_keeps_defense_rank_for_throw_in(self):
         g = self.setup_table(

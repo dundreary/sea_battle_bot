@@ -199,6 +199,7 @@ function dkRender(st){
  let oppStatus='', oppCls='';
  if(st.phase==='waiting'){ oppStatus=t('durakWaiting'); oppCls='wait'; }
  else if(playing && meAttacker && take){ oppStatus=t('durakTakeShort'); oppCls='take'; }
+ else if(playing && !meAttacker && take){ oppStatus=t('durakThrowing'); oppCls='turn'; }
  else if(playing && !st.my_turn){ oppStatus=t('durakMoves'); oppCls='turn'; }
  const oppRole = playing ? (meAttacker ? t('durakDefends') : t('durakAttacks')) : '';
  const deckCount=Math.max(0,Number(st.deck_count)||0);
