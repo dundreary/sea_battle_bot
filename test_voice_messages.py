@@ -93,3 +93,42 @@ class VoiceMessageTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DurakChatTests(unittest.TestCase):
+    """Text and voice messages in a Durak game with a friend."""
+
+    def setUp(self):
+        from durak import DurakGame
+        self.patches = [patch.object(api, 'save'), patch.object(api, '_notify_recipient', return_value=[])]
+        for p in self.patches:
+            p.start()
+        g = DurakGame('DKVOX', 1, 2)
+        g.start(1)
+        api.durak_games['DKVOX'] = g
+        self.game = g
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        api.durak_games.pop('DKVOX', None)
+
+    def test_voice_and_text_reach_opponent_during_play(self):
+        with patch.object(api, '_message_monotonic_clock', return_value=10):
+            res = api._handle_voice_opponent(
+                {'game': 'durak', 'mime': 'audio/mp4', 'duration': 3.0, 'audio': AUDIO}, 1, 'DKVOX')
+        self.assertEqual(res[0], {'ok': True})
+        with patch.object(api, '_message_monotonic_clock', return_value=10):
+            res = api._handle_message_opponent({'game': 'durak', 'message': 'привет'}, 1, 'DKVOX')
+        self.assertEqual(res[0], {'ok': True})
+        self.assertEqual(api._handle_durak_state({}, 1, 'DKVOX')['state']['voice'], [])
+        state = api._handle_durak_state({}, 2, 'DKVOX')['state']
+        self.assertEqual(state['voice'], [{'mime': 'audio/mp4', 'duration': 3.0, 'audio': AUDIO}])
+        self.assertEqual(state['messages'], ['привет'])
+        self.assertEqual(api._handle_durak_state({}, 2, 'DKVOX')['state']['voice'], [])
+
+    def test_voice_unavailable_when_finished_or_solo(self):
+        self.game.phase = 'finished'
+        res = api._handle_voice_opponent(
+            {'game': 'durak', 'mime': 'audio/mp4', 'duration': 3.0, 'audio': AUDIO}, 1, 'DKVOX')
+        self.assertEqual(res['error'], 'message_unavailable')

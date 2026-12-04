@@ -1110,7 +1110,7 @@ VOICE_MAX_BYTES = 768 * 1024          # 30 s of AAC/Opus fits well below this
 VOICE_MIN_INTERVAL_SECONDS = 3
 VOICE_MAX_PENDING_PER_RECIPIENT = 5
 ALLOWED_VOICE_MIME_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/aac", "audio/mpeg"}
-VOICE_GAMES = {"backgammon": lambda: bg_games}
+VOICE_GAMES = {"backgammon": lambda: bg_games, "durak": lambda: durak_games}
 
 
 def _handle_voice_opponent(data, uid, code):
@@ -1124,7 +1124,10 @@ def _handle_voice_opponent(data, uid, code):
         return err
     if uid not in (game.player1_id, game.player2_id):
         return {"error": "not_in_game"}
-    if game.solo or game.phase != "playing" or not game.player2_id:
+    # Durak has its own phases (attack/defend/throw); any of them is a live game.
+    live = (game.phase not in (PHASE_WAITING, PHASE_FINISHED, "cancelled")
+            if game_type == "durak" else game.phase == "playing")
+    if game.solo or not live or not game.player2_id:
         return {"error": "message_unavailable"}
 
     mime = data.get("mime", "")
@@ -2366,6 +2369,7 @@ def _handle_durak_state(data, uid, code):
     _mark_active(game, uid)
     state = game.get_state(pnum, needs_bot_player=2 if game.solo else None)
     state["messages"] = _pop_in_game_messages(game, uid)
+    state["voice"] = _pop_voice_messages(game, uid)
     return {"ok": True, "state": state}
 
 

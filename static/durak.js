@@ -122,6 +122,7 @@ function dkShowGame(st){
  currentGameType='durak'; currentScreen='durak';
  try{ window.Telegram?.WebApp?.BackButton?.show(); }catch(e){}
  if(Array.isArray(st.messages) && st.messages.length) showIncomingMessages(st.messages);
+ if(Array.isArray(st.voice) && st.voice.length){ showIncomingVoice(st.voice); st.voice=[]; }
  dkRender(st);
  if(st.phase==='finished') dkFinish(st);
  else startGamePoll('durak', dkCode, dkRefreshState);
@@ -167,6 +168,7 @@ async function dkRefreshState(){
  // Messages are consumed by the server on this poll; deliver them before
  // deduplication, otherwise an unchanged revision would drop them forever.
  if(Array.isArray(st.messages) && st.messages.length) showIncomingMessages(st.messages);
+ if(Array.isArray(st.voice) && st.voice.length){ showIncomingVoice(st.voice); st.voice=[]; }
  if(st.code===code && dkState && st.revision < dkState.revision) return;
  const sig=JSON.stringify([st.phase,st.revision,st.hand,st.table,st.legal_actions,st.winner]);
  if(sig===_lastDkSig) return;
@@ -286,7 +288,13 @@ function dkRender(st){
  if(playing){
  subs.push(`<button class="btn outline" onclick="dkSurrender()">${t('surrender')}</button>`);
  }
- dkSetHtml('dkActions', info + `<div class="dk-main-slot">${acts.join('')}</div>` + `<div class="dk-sub-actions">${subs.join('')}</div>`);
+ // Game with a friend: text and voice messages, as in backgammon.
+ let chat='';
+ if(playing && !st.solo){
+ chat=`<div class="dk-sub-actions dk-chat-actions"><button class="btn outline" onclick="sendOpponentMessage('durak',dkCode,dkState)">${t('message')}</button>`
+  + (voiceSupported()?voiceButtonHtml("sendOpponentVoice('durak',dkCode,dkState)"):'') + `</div>`;
+ }
+ dkSetHtml('dkActions', info + `<div class="dk-main-slot">${acts.join('')}</div>` + chat + `<div class="dk-sub-actions">${subs.join('')}</div>`);
 }
 
 function dkAfter(res, code, seq){
