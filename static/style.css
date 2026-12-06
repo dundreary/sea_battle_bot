@@ -738,99 +738,100 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 @media (prefers-reduced-motion:reduce){.stats-skeleton-summary,.stats-skeleton-row,.cell.highlight{animation:none!important}}
 
 /* ---- Durak ------------------------------------------------------------- */
-/* Green felt card table (owner's reference, 2026-12-02), independent of app theme.
-   Layout top to bottom: opponent fan, seat + deck/trump + discard, table, you, hand, buttons. */
-#dkArea.dk-wide-flat-table{box-sizing:border-box;width:calc(100% + 24px);max-width:none;min-width:0;margin:0 -12px;padding:6px 12px 12px;background:radial-gradient(ellipse at 50% 42%,#2b8a4d 0%,#1d6e3f 62%,#185f36 100%);color:#eef7ef}
-.main:has(#dkArea.dk-wide-flat-table[style=""]){background:#185f36}
+/* Burgundy table (owner's choice, 2026-12-07), independent of app theme.
+   Layout top to bottom: opponent fan, deck + trump under it, status, table, hand, buttons. */
+#dkArea.dk-wide-flat-table{box-sizing:border-box;width:calc(100% + 24px);max-width:none;min-width:0;margin:0 -12px;padding:6px 12px 12px;background:radial-gradient(ellipse 85% 45% at 50% 47%,#7a2b3a 0%,#5c1f2c 60%,#431621 100%);color:#f7ecee}
+.main:has(#dkArea.dk-wide-flat-table[style=""]){background:#431621}
 #dkInfo,#dkStats,#dkTable,#dkHint,#dkHand,#dkActions{width:100%;max-width:420px;margin-left:auto;margin-right:auto;box-sizing:border-box}
-#dkInfo{display:flex;justify-content:center;font-size:11px;color:#cfe8d4;opacity:.85;margin-bottom:2px}
-#dkInfo b{color:inherit}
-.dk-top-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dkInfo{display:none}
 
-/* Card face: white card, rank + suit in two corners, big suit in the middle. --w sets the size. */
-.dk-card{position:relative;display:block;flex:0 0 auto;width:var(--w,56px);aspect-ratio:5/7;box-sizing:border-box;margin:0;padding:0;border:1px solid #bdbdbd;border-radius:calc(var(--w,56px)*.09);background:#fff;color:#1a1a1a;font:700 calc(var(--w,56px)*.27)/1 -apple-system,"Helvetica Neue",Arial,sans-serif;box-shadow:0 1px 2px #0004,0 3px 8px #0003;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-appearance:none;appearance:none;touch-action:manipulation}
-.dk-card.red{color:#d32f2f}
-.dk-card.black{color:#1a1a1a}
-.dk-corner{position:absolute;display:flex;flex-direction:column;align-items:center;line-height:.92;letter-spacing:-.06em}
-.dk-corner.tl{top:.2em;left:.16em}
-.dk-corner.br{bottom:.2em;right:.16em;transform:rotate(180deg)}
-.dk-corner b{font-weight:700}
-.dk-corner i{font-style:normal;font-size:.86em;letter-spacing:0}
-.dk-pip{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2.4em;line-height:1}
-.dk-pip.court{inset:22% 20%;flex-direction:column;gap:.04em;font:700 1.55em/1 Georgia,"Times New Roman",serif;border:1px solid currentColor;border-radius:.18em;background:#fbf3dc}
-.dk-pip.court i{font-style:normal;font-size:.62em}
+/* Card face: rank + suit in the top-left corner (the strip still visible in the hand),
+   a big suit bottom-right. --w sets the size; font-size scales everything. */
+.dk-card{position:relative;display:block;flex:0 0 auto;width:var(--w,56px);aspect-ratio:5/7;box-sizing:border-box;margin:0;padding:0;border:1px solid #0000002e;border-radius:calc(var(--w,56px)*.135);background:#fbf8f0;color:#22251f;font:800 calc(var(--w,56px)*.365)/1 -apple-system,"Segoe UI",sans-serif;box-shadow:0 6px 14px #0006;overflow:hidden;user-select:none;-webkit-user-select:none}
+.dk-card.red{color:#c53a35}
+.dk-card.black{color:#22251f}
+.dk-corner{position:absolute;top:.18em;left:.26em;display:flex;flex-direction:column;align-items:center;line-height:1;letter-spacing:-.06em}
+.dk-corner i{font-style:normal;font-size:.85em;letter-spacing:0;margin-top:.04em}
+.dk-pip{position:absolute;right:.22em;bottom:.08em;font-size:1.75em;line-height:1;font-weight:400}
 
-/* Card back: blue lattice inside a white frame. */
-.dk-back,.dk-pile{display:block;flex:0 0 auto;width:var(--w,56px);aspect-ratio:5/7;box-sizing:border-box;border:3px solid #fff;border-radius:calc(var(--w,56px)*.09);background-color:#2c58a8;background-image:repeating-linear-gradient(45deg,#ffffff2e 0 2px,transparent 2px 7px),repeating-linear-gradient(-45deg,#ffffff2e 0 2px,transparent 2px 7px);box-shadow:0 0 0 1px #0003,0 2px 5px #0004}
+/* Card back: solid wine with a light gold frame (no fine pattern: it was hard to see). */
+.dk-back,.dk-pile{display:block;flex:0 0 auto;width:var(--w,56px);aspect-ratio:5/7;box-sizing:border-box;border:2px solid #e8c9a0;border-radius:calc(var(--w,56px)*.135);background:#2b0f16;box-shadow:inset 0 0 0 4px #2b0f16,inset 0 0 0 6px #e8c9a055,0 6px 12px #0006}
 
-/* Opponent hand: a fan of backs cut by the top edge; overlap shrinks with the count (--n = cards - 1). */
-.dk-opp-hand{--w:clamp(44px,13.5vw,58px);container-type:inline-size;display:flex;justify-content:center;width:100%;height:calc(var(--w)*1.4)}
+/* Opponent hand: a fan of backs; overlap shrinks with the count (--n = cards - 1). */
+.dk-opp-hand{--w:clamp(46px,14.5vw,56px);container-type:inline-size;display:flex;justify-content:center;width:100%;height:calc(var(--w)*1.4)}
 .dk-opp-hand .dk-back+.dk-back{margin-left:clamp(calc(var(--w)*-.82),calc((100cqi - var(--w))/var(--n) - var(--w)),calc(var(--w)*-.5))}
 
-/* Seats, deck with the trump under it, discard pile. */
-.dk-mid{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:6px 0 4px}
-.dk-seat{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;text-align:center}
+/* Deck with the upright trump under it, status in the middle, discard pile. No names, no counts. */
+.dk-mid{display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:8px;margin:8px 0 4px}
+.dk-seat{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;text-align:center;padding-top:26px}
 .dk-mid .dk-deck{justify-self:start}
-.dk-discard{justify-self:end;align-items:flex-end}
-.dk-name{font-size:15px;font-weight:600;color:#fff;white-space:nowrap}
-.dk-name b{margin-left:3px;color:#ffe082;font-variant-numeric:tabular-nums}
-.dk-role{font-size:11.5px;color:#c4e3cb;white-space:nowrap}
-.dk-status{min-height:18px;padding:0 8px;border-radius:9px;font-size:12px;font-weight:700;line-height:18px;white-space:nowrap}
-.dk-status.take{background:#d32f2f;color:#fff}
-.dk-status.turn{background:#ffe082;color:#3a2a00}
-.dk-status.wait{padding:0;color:#dff0e2}
-.dk-deck{--w:clamp(40px,12vw,50px);position:relative;width:calc(var(--w)*2.1);height:calc(var(--w)*1.45)}
-.dk-trump-card{position:absolute;left:50%;top:50%;transform:translate(-32%,-50%) rotate(90deg)}
-.dk-deck-top{position:absolute;left:50%;top:50%;transform:translate(-88%,-50%);display:flex;align-items:center;justify-content:center}
+.dk-discard{justify-self:end;align-items:center;padding-top:0}
+.dk-discard .dk-role{font-size:12px;opacity:.75}
+.dk-name,.dk-role{font-size:12px;opacity:.75;white-space:nowrap}
+.dk-status{min-height:18px;font-size:15px;font-weight:700;line-height:18px;white-space:nowrap}
+.dk-status.take{color:#ff8a80}
+.dk-status.turn{color:#e5c77c}
+.dk-status.mine{animation:dkPulse 1.4s ease-in-out infinite}
+.dk-status.wait{color:#e9d9dc}
+@keyframes dkPulse{0%,100%{opacity:.45;transform:scale(.96)}50%{opacity:1;transform:scale(1.06)}}
+.dk-deck{--w:clamp(48px,14.5vw,56px);display:flex;flex-direction:column;align-items:center;width:var(--w)}
+.dk-deck-top{position:relative;z-index:2;display:flex;align-items:center;justify-content:center}
 .dk-deck-count{min-width:1.6em;padding:1px 4px;border-radius:8px;background:#000a;color:#fff;font-size:12px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
-.dk-trump-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:0 2px 5px #0004}
-.dk-trump-big.red{color:#d32f2f}
-.dk-trump-big.black{color:#1a1a1a}
-.dk-pile{--w:28px;border-width:2px;transform:rotate(-12deg)}
+.dk-trump-card{position:relative;z-index:1;box-sizing:border-box;width:var(--w);height:calc(var(--w)*.9);margin-top:calc(var(--w)*-.2);border-radius:0 0 calc(var(--w)*.14) calc(var(--w)*.14);background:#fbf8f0;color:#22251f;display:flex;align-items:flex-end;justify-content:center;gap:4px;padding-bottom:7px;font:800 22px/1 -apple-system,"Segoe UI",sans-serif;box-shadow:0 6px 12px #0006}
+.dk-trump-card i{font-style:normal;font-weight:400}
+.dk-trump-card.red{color:#c53a35}
+.dk-trump-card.solo{margin-top:0;height:calc(var(--w)*1.4);align-items:center;padding:0;border-radius:calc(var(--w)*.135)}
+.dk-trump-big{width:44px;height:44px;border-radius:50%;background:#fbf8f0;display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:0 2px 5px #0004}
+.dk-trump-big.red{color:#c53a35}
+.dk-trump-big.black{color:#22251f}
+.dk-pile{--w:30px;transform:rotate(-8deg)}
 .dk-pile.empty{background:none;border:1px dashed #ffffff55;box-shadow:none}
 
 /* Table: three pairs per row; the defence card lies across the lower right of the attack card. */
-#dkTable{--w:clamp(48px,14.5vw,60px);display:grid;grid-template-columns:repeat(3,calc(var(--w)*1.42));grid-auto-rows:calc(var(--w)*1.4*1.3);justify-content:center;align-content:center;column-gap:clamp(8px,4vw,22px);row-gap:6px;height:calc(var(--w)*1.4*1.3*2 + 18px);padding:6px 0}
+#dkTable{--w:clamp(60px,19vw,74px);display:grid;grid-template-columns:repeat(3,calc(var(--w)*1.42));grid-auto-rows:calc(var(--w)*1.4*1.3);justify-content:center;align-content:center;column-gap:clamp(6px,2.5vw,12px);row-gap:4px;height:calc(var(--w)*1.4*1.3*2 + 12px);padding:4px 0}
 .dk-pair{position:relative}
+.dk-pair:nth-child(3n+1){transform:rotate(-5deg)}
+.dk-pair:nth-child(3n+2){transform:rotate(3deg) translateY(8px)}
+.dk-pair:nth-child(3n){transform:rotate(-2deg)}
 .dk-slot-a,.dk-slot-d{position:absolute;display:block}
 .dk-slot-a{left:0;top:0}
 .dk-slot-d{left:calc(var(--w)*.42);top:calc(var(--w)*1.4*.3)}
-.dk-attack{border:0;background:none;padding:0;cursor:pointer;border-radius:calc(var(--w)*.09)}
-.dk-attack .dk-card{outline:2px solid #ffffffaa;outline-offset:1px}
-.dk-attack.selected .dk-card{outline:3px solid #ffe082}
+.dk-slot-d .dk-card{transform:rotate(7deg)}
+.dk-attack{border:0;background:none;padding:0;cursor:pointer;border-radius:calc(var(--w)*.135)}
+.dk-attack .dk-card{outline:2px solid #e5c77c66;outline-offset:1px}
+.dk-attack.selected .dk-card{outline:3px solid #e5c77c}
 .dk-attack:focus-visible .dk-card{outline:3px solid #fff}
 @keyframes dkEnterMe{from{opacity:0;transform:translateY(46px)}to{opacity:1;transform:none}}
 @keyframes dkEnterOpp{from{opacity:0;transform:translateY(-46px)}to{opacity:1;transform:none}}
 .dk-enter-me{animation:dkEnterMe 180ms var(--ease-out) both}
 .dk-enter-opp{animation:dkEnterOpp 180ms var(--ease-out) both}
-@media (prefers-reduced-motion:reduce){.dk-enter-me,.dk-enter-opp{animation:none}}
+@media (prefers-reduced-motion:reduce){.dk-enter-me,.dk-enter-opp,.dk-status.mine{animation:none}}
 
-/* You: seat line and a two-line hint. */
-.dk-me .dk-seat{flex-direction:row;align-items:center;justify-content:center;gap:8px}
-.dk-main-slot{display:flex;flex-direction:column;min-height:44px}
+/* You: status line only. */
+.dk-me .dk-seat{flex-direction:row;align-items:center;justify-content:center;gap:8px;padding-top:0}
+.dk-main-slot{display:flex;flex-direction:column;min-height:48px}
 
-/* Hand: overlapping cards; playable cards stand 8px higher, the rest are dimmed. */
-#dkHand{--w:clamp(50px,16vw,66px);container-type:inline-size;display:flex;align-items:flex-end;height:calc(var(--w)*1.4 + 14px);padding-top:12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+/* Hand: overlapping cards, no lift. Unavailable cards are solid and dim (no opacity,
+   so overlapped cards never show through each other). */
+#dkHand{--w:clamp(56px,19vw,74px);container-type:inline-size;display:flex;align-items:flex-end;height:calc(var(--w)*1.4 + 8px);padding-top:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 #dkHand::-webkit-scrollbar{display:none}
 #dkHand .dk-card:first-child{margin-left:auto}
 #dkHand .dk-card:last-child{margin-right:auto}
 #dkHand .dk-card+.dk-card{margin-left:clamp(calc(var(--w)*-.74),calc((100cqi - var(--w))/var(--n) - var(--w)),2px)}
-#dkHand .dk-card{cursor:pointer;transition:transform 120ms var(--ease-out),opacity 120ms ease}
-#dkHand .dk-card.legal{transform:translateY(-8px)}
-/* Dim with an opaque shade, not opacity: overlapped cards must not show through. */
-#dkHand .dk-card.idle::after{content:'';position:absolute;inset:0;background:#0000003d}
+#dkHand .dk-card{cursor:pointer}
+#dkHand .dk-card.idle{background:#d9d3c4;color:#6b6b66}
+#dkHand .dk-card.idle.red{color:#a9726e}
 #dkHand .dk-card:disabled{cursor:default}
-#dkHand .dk-card:focus-visible{outline:3px solid #ffe082;outline-offset:1px}
+#dkHand .dk-card:focus-visible{outline:3px solid #e5c77c;outline-offset:1px}
 
-#dkActions{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+#dkActions{display:flex;flex-direction:column;gap:7px;margin-top:8px}
 #dkActions .dk-btn-main{width:100%;flex:none}
-.dk-sub-actions{display:flex;gap:6px}
+.dk-sub-actions{display:flex;gap:7px}
 .dk-sub-actions .btn{flex:1 1 0}
-#dkActions .btn{padding:11px 8px;font-size:15px}
-#dkActions .btn.outline{background:#ffffff14;color:#fff;border:1px solid #ffffff59}
-#dkActions .dk-btn-take{background:#d32f2f;color:#fff}
-#dkActions .btn.primary{background:#ffe082;color:#3a2a00}
-.dk-code-line{width:100%;text-align:center;font-size:13px;color:#dff0e2}
+#dkActions .btn{height:48px;padding:0 8px;font-size:15px;font-weight:650;border-radius:14px}
+#dkActions .btn.outline{background:#00000030;color:#f4eee3;border:1px solid #e8ddc333}
+#dkActions .dk-btn-take{background:#bc433e;color:#fff8ef;border:0}
+#dkActions .btn.primary{background:#e5c77c;color:#25291f;border:0}
 /* Dice and captured checkers share the centre of the backgammon board. */
 .bg-half{gap:44px}
 .bg-bar-summary,.bg-bar-summary:has(.bg-bear-off),.bg-bar-summary.has-checkers{display:flex;position:absolute;inset:auto 0;top:50%;bottom:auto;height:44px;transform:translateY(-50%);align-items:center;justify-content:space-evenly;gap:2px;background:#50382d;z-index:5;pointer-events:none}
