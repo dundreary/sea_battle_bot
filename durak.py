@@ -56,6 +56,8 @@ class DurakGame(BaseGame):
         self.trump_suit: Optional[str] = self.trump_card["suit"] if self.trump_card else None
         self.hands: Dict[int, List[Dict[str, Any]]] = {1: [], 2: []}
         self.discard: List[Dict[str, Any]] = []
+        # One entry per finished kon: who attacked, the pairs, beaten or taken.
+        self.history: List[Dict[str, Any]] = []
         self.table: List[Dict[str, Any]] = []       # {id, attack, defense}
         self.take_ranks: List[int] = []
         self.attack_count = 0
@@ -304,6 +306,14 @@ class DurakGame(BaseGame):
             self._close_kon()
 
     def _close_kon(self) -> None:
+        self.history.append({
+            "attacker": self.attacker,
+            "taken": bool(self.take_pending),
+            "pairs": [{"attack": dict(e["attack"]),
+                       "defense": dict(e["defense"]) if e["defense"] is not None else None}
+                      for e in self.table],
+        })
+        del self.history[:-60]
         for entry in self.table:
             if self.take_pending:
                 # Cards thrown in after a take belong to the defender too.
@@ -454,6 +464,8 @@ class DurakGame(BaseGame):
             # and how many cards lie face down in the discard pile («бито»).
             "take_pending": bool(self.take_pending),
             "discard_count": len(self.discard),
+            "history": [{"mine": h["attacker"] == pnum, "taken": h["taken"], "pairs": h["pairs"]}
+                        for h in self.history],
             "attack_count": self.attack_count,
             "attack_limit": self.attack_limit,
             "legal_actions": legal,
@@ -480,6 +492,7 @@ class DurakGame(BaseGame):
             "trump_suit": self.trump_suit,
             "hands": {str(k): [dict(c) for c in v] for k, v in self.hands.items()},
             "discard": [dict(c) for c in self.discard],
+            "history": [dict(h) for h in self.history],
             "table": [
                 {"id": e["id"], "attack": dict(e["attack"]),
                  "defense": dict(e["defense"]) if e["defense"] else None}
@@ -516,6 +529,7 @@ class DurakGame(BaseGame):
         game.hands.setdefault(1, [])
         game.hands.setdefault(2, [])
         game.discard = [dict(c) for c in data.get("discard", [])]
+        game.history = [dict(h) for h in data.get("history", [])]
         game.table = [
             {"id": e["id"], "attack": dict(e["attack"]),
              "defense": dict(e["defense"]) if e.get("defense") else None}

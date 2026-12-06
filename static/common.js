@@ -243,6 +243,13 @@ const LANG = {
  durakMoves: 'Ходит',
  durakTakeShort: 'Беру',
  durakPass: 'Забирай', durakThrowing: 'Подкидывает',
+ durakHistory: 'История ходов',
+ durakHistEmpty: 'Пока не было ни одного хода',
+ durakHistYou: 'Вы атаковали',
+ durakHistOpp: 'Атаковал соперник',
+ durakHistBeaten: 'Бито',
+ durakHistOppTook: 'Соперник взял',
+ durakHistYouTook: 'Вы взяли',
  durakBeaten: 'Бито',
  durakHintBeaten: 'Соперник отбился — подкиньте карту того же достоинства или нажмите «Бито»',
  durakHintOppDefends: 'Соперник отбивается',
@@ -492,6 +499,13 @@ const LANG = {
  durakMoves: 'Ходить',
  durakTakeShort: 'Беру',
  durakPass: 'Забирай', durakThrowing: 'Підкидає',
+ durakHistory: 'Історія ходів',
+ durakHistEmpty: 'Ходів ще не було',
+ durakHistYou: 'Ви атакували',
+ durakHistOpp: 'Атакував суперник',
+ durakHistBeaten: 'Бито',
+ durakHistOppTook: 'Суперник узяв',
+ durakHistYouTook: 'Ви взяли',
  durakBeaten: 'Бито',
  durakHintBeaten: 'Суперник відбився — підкиньте карту такої ж гідності або натисніть «Бито»',
  durakHintOppDefends: 'Суперник відбивається',
@@ -741,6 +755,13 @@ const LANG = {
  durakMoves: 'Moving',
  durakTakeShort: 'Take',
  durakPass: 'Take them', durakThrowing: 'Adding cards',
+ durakHistory: 'Move history',
+ durakHistEmpty: 'No moves yet',
+ durakHistYou: 'You attacked',
+ durakHistOpp: 'Opponent attacked',
+ durakHistBeaten: 'Done',
+ durakHistOppTook: 'Opponent took',
+ durakHistYouTook: 'You took',
  durakBeaten: 'Done',
  durakHintBeaten: 'Opponent beat every card — throw in a matching rank or press «Done»',
  durakHintOppDefends: 'Opponent is defending',
@@ -1056,6 +1077,8 @@ function initTG(){
  const applyTgInsets=()=>{try{
   const a=tg.safeAreaInset||{}, c=tg.contentSafeAreaInset||{};
   document.documentElement.style.setProperty('--tg-top',((a.top||0)+(c.top||0))+'px');
+  document.documentElement.style.setProperty('--tg-safe',(a.top||0)+'px');
+  document.documentElement.style.setProperty('--tg-bar',(c.top||0)+'px');
  }catch(e){}};
  applyTgInsets();
  try{tg.onEvent?.('safeAreaChanged',applyTgInsets);tg.onEvent?.('contentSafeAreaChanged',applyTgInsets);tg.onEvent?.('fullscreenChanged',applyTgInsets);}catch(e){}

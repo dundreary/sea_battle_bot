@@ -223,7 +223,7 @@ function dkRender(st){
   + `<div class="dk-mid">`
   + `<div class="dk-deck" role="img" aria-label="${deckLabel}">${deck}</div>`
   + dkSeat(oppStatus, oppCls, playing && !st.my_turn)
-  + `<div class="dk-seat dk-discard"><span class="dk-role">${t('durakBeaten')}</span><span class="dk-pile${discard?'':' empty'}" aria-hidden="true"></span><span class="dk-role">${discard}</span></div>`
+  + `<button type="button" class="dk-seat dk-discard" onclick="dkShowHistory()" aria-label="${t('durakHistory')}"><span class="dk-role">${t('durakBeaten')}</span><span class="dk-pile${discard?'':' empty'}" aria-hidden="true"></span><span class="dk-role">${discard}</span></button>`
   + `</div>`);
 
  // Table: attack cards in a grid, the defence card lies across the lower right.
@@ -399,3 +399,28 @@ function dkSurrender(){
 }
 
 function dkLeave(){ dkMinimize(); }
+
+
+// Move history: tap the «Бито» pile. One row per finished kon, newest first.
+function dkShowHistory(){
+ const st=dkState; if(!st) return;
+ document.querySelectorAll('.dk-hist-overlay').forEach(o=>o.remove());
+ const hist=(st.history||[]).slice().reverse();
+ const opp=st.solo ? t('durakBot') : t('durakOpponent');
+ const n=(st.history||[]).length;
+ const rows=hist.map((h,i)=>{
+  const no=n-i;
+  const result=h.taken ? (h.mine ? t('durakHistOppTook') : t('durakHistYouTook')) : t('durakHistBeaten');
+  const pairs=h.pairs.map(p=>`<span class="dk-hist-pair">${dkCardHtml(p.attack)}${p.defense?`<span class="dk-hist-def">${dkCardHtml(p.defense)}</span>`:''}</span>`).join('');
+  return `<div class="dk-hist-row"><div class="dk-hist-head"><span>${no}. ${h.mine?t('durakHistYou'):t('durakHistOpp')}</span><b class="${h.taken?'take':''}">${result}</b></div><div class="dk-hist-cards">${pairs}</div></div>`;
+ }).join('');
+ const o=document.createElement('div');
+ o.className='overlay dk-hist-overlay';
+ o.innerHTML=`<div class="dk-hist" role="dialog" aria-modal="true" aria-label="${t('durakHistory')}"><div class="dk-hist-title">${t('durakHistory')}</div><div class="dk-hist-list">${rows||`<div class="dk-hist-empty">${t('durakHistEmpty')}</div>`}</div><button class="btn outline dk-hist-close">${t('close')}</button></div>`;
+ document.body.appendChild(o);
+ const close=()=>o.remove();
+ o.querySelector('.dk-hist-close').onclick=close;
+ o.addEventListener('click',e=>{ if(e.target===o) close(); });
+ o.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+ o.querySelector('.dk-hist-close').focus();
+}

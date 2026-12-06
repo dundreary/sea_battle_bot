@@ -832,6 +832,30 @@ button.bg-bar-item{pointer-events:auto;cursor:pointer;outline:2px solid #e4c77e;
 #dkActions .btn.outline{background:#00000030;color:#f4eee3;border:1px solid #e8ddc333}
 #dkActions .dk-btn-take{background:#bc433e;color:#fff8ef;border:0}
 #dkActions .btn.primary{background:#e5c77c;color:#25291f;border:0}
+/* Durak screen: no header background; trophy and settings sit in the Telegram button row. */
+body:has(#dkArea[style=""]){background:#431621}
+body:has(#dkArea[style=""]) .header{position:absolute;top:0;left:0;right:0;width:100%;height:0;padding:0;background:none;z-index:5}
+body:has(#dkArea[style=""]) .header .sub,body:has(#dkArea[style=""]) .header .player-name{display:none}
+body:has(#dkArea[style=""]) .header .header-controls{position:absolute;top:var(--tg-safe,0px);left:0;right:0;height:var(--tg-bar,44px);gap:8px}
+body:has(#dkArea[style=""]) .top-btn{height:34px;padding:0 12px;border:0;border-radius:17px;background:#00000047;color:#f4eee3}
+body:has(#dkArea[style=""]) .top-btn svg{width:20px;height:20px}
+body:has(#dkArea[style=""]) .main{padding-top:calc(var(--tg-top,0px) + 8px)}
+
+/* Move history dialog. */
+.dk-discard{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
+.dk-hist{width:100%;max-width:380px;max-height:80dvh;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:18px;background:#3a1620;color:#f7ecee;box-shadow:0 20px 50px #000a}
+.dk-hist-title{font-size:17px;font-weight:700;text-align:center}
+.dk-hist-list{overflow-y:auto;display:flex;flex-direction:column;gap:10px;min-height:0}
+.dk-hist-row{padding:8px 10px;border-radius:12px;background:#00000030}
+.dk-hist-head{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px}
+.dk-hist-head b{color:#e5c77c;font-weight:700}
+.dk-hist-head b.take{color:#ff8a80}
+.dk-hist-cards{display:flex;flex-wrap:wrap;gap:6px 10px}
+.dk-hist-pair{--w:36px;position:relative;display:block;width:calc(var(--w)*1.75);height:calc(var(--w)*1.4 + 8px)}
+.dk-hist-pair .dk-card{box-shadow:0 2px 5px #0006}
+.dk-hist-def{position:absolute;left:calc(var(--w)*.7);top:8px}
+.dk-hist-empty{text-align:center;opacity:.7;padding:16px 0}
+.dk-hist .btn{height:44px;border-radius:14px;background:#00000030;color:#f4eee3;border:1px solid #e8ddc333}
 /* Dice and captured checkers share the centre of the backgammon board. */
 .bg-half{gap:44px}
 .bg-bar-summary,.bg-bar-summary:has(.bg-bear-off),.bg-bar-summary.has-checkers{display:flex;position:absolute;inset:auto 0;top:50%;bottom:auto;height:44px;transform:translateY(-50%);align-items:center;justify-content:space-evenly;gap:2px;background:#50382d;z-index:5;pointer-events:none}
