@@ -116,7 +116,7 @@ ASSET_VERSION = secrets.token_hex(8)
 # process is running. Requested without it (a stale cached index.html from
 # before this feature existed, or a direct manual hit), they fall back to the
 # old no-cache behaviour so nobody gets stuck on outdated game logic.
-APP_MODULES = {"style.css", "common.js", "poker_dice.js", "checkers.js", "backgammon.js", "durak.js", "filler.js"}
+APP_MODULES = {"style.css", "common.js", "poker_dice.js", "checkers.js", "backgammon.js", "durak.js", "filler.js", "seabattle.js", "i18n.js"}
 
 
 @lru_cache(maxsize=32)

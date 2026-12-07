@@ -5,7 +5,7 @@ const src = fs.readFileSync('static/common.js', 'utf8');
 const code = src.slice(src.indexOf('let _sbAuthFired='), src.indexOf('async function fetchBotInfo'));
 let sessions = 0, requests = 0, now = 1000000;
 class Clock extends Date { static now() { return now; } }
-const context = {Date:Clock, Promise, setTimeout, clearTimeout, AbortController, API:'', lang:'en',
+const context = {Date:Clock, Promise, location:{hash:'',search:''}, setTimeout, clearTimeout, AbortController, API:'', lang:'en',
  window:{Telegram:{WebApp:{initData:'signed'}}}, handleAuthFailed(){}, setStatus(){},
  fetch:async (url,options)=>{ if(url==='/api/session'){ sessions++; await new Promise(r=>setTimeout(r,5)); return {json:async()=>({ok:true,session:{token:'token'+sessions,exp:Math.floor(now/1000)+120,deadline:999999}})}; } requests++; return {json:async()=>({ok:true})}; }};
 vm.createContext(context); vm.runInContext(code,context);

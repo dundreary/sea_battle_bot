@@ -4,3 +4,7 @@ __pycache__/
 data/persist.json
 data/persist.json.tmp
 .DS_Store
+.venv39/
+design-previews/
+generated_images/
+.agent_artifacts/

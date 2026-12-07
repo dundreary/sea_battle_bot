@@ -1,6 +1,8 @@
 import os
+import sys
 import random
 import statistics
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from poker_dice import PokerDiceGame, _expert_best_keep_mc, _expert_best_category_v2, _remaining_categories, score_for_category
 
 def sim_game():

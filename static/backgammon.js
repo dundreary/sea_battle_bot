@@ -818,16 +818,9 @@ async function bgCancelWaitingGameRequest(code){
  showBackgammon();
 }
 
-async function bgSurrender(){
- const msg = {ru:'Сдаться? Игра будет завершена.',uk:'Здатися? Гра буде завершена.',en:'Surrender? The game will end.'}[lang];
- confirmDialog(t('surrender')||'Surrender?', msg, () => {
- stopGamePoll('backgammon');
- const code = bgCode;
- bgCode=null;bgState=null;
- $('bgArea').style.display='none';
- localStorage.removeItem('bg_game');
- api('/api/bg_surrender',{uid:getUid(),code}).then(()=>showMainMenu());
- });
+function bgSurrender(){
+ confirmSurrender({pollKey:'backgammon', endpoint:'/api/bg_surrender', areaId:'bgArea',
+  storageKey:'bg_game', getCode:()=>bgCode, clearState:()=>{bgCode=null;bgState=null;}});
 }
 
 function resumeBg(code){

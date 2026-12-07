@@ -85,3 +85,15 @@ python main.py
 4. Задайте переменную окружения `BOT_TOKEN`
 5. Запустите: `python main.py` (будет работать пока открыта консоль)
 6. Для фоновой работы используйте Always-on task (только на платных аккаунтах)
+
+## Тесты
+
+Создайте окружение и установите зависимости: `python3 -m venv .venv39 && .venv39/bin/pip install -r requirements.txt`.
+
+Все проверки запускает одна команда:
+
+```bash
+./run_tests.sh
+```
+
+Она выполняет `unittest`, `smoke_test.py` (скрипт, не набор unittest; проверки лежат в `smoke/s*.py`) и `test_session_client.js` (нужен Node). Полные логи лежат в `/tmp/sbb_tests/`.

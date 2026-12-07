@@ -1,0 +1,308 @@
+{
+ "playing, my turn, solo": {
+  "hash": "7b5adca146d39441",
+  "writes": 2760,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#sndBtn.textContent = \"OK\"",
+   "#vibeBtn.textContent = \"OK\"",
+   "#sndBtnPd.textContent = \"OK\"",
+   "#vibeBtnPd.textContent = \"OK\"",
+   "#sndBtnCk.textContent = \"OK\"",
+   "#vibeBtnCk.textContent = \"OK\"",
+   "#status.innerHTML = \"ТВОЙ ХОД!\"",
+   "#status.className = \"status battle\"",
+   "#actions.className = \"btn-col\"",
+   "#actions.innerHTML = \"\\n <div class=\\\"btn-row\\\" style=\\\"margin-top:8px\\\"><button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Выйти</button><button class=\\\"btn outline\\\" onclick=\\\"leaveGame()\\\" title=\\\"Игра сохранится\\\">Свернуть</button></div>\\n \""
+  ]
+ },
+ "playing, my turn, friend": {
+  "hash": "36202dfd8c8c5f19",
+  "writes": 2760,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#sndBtn.textContent = \"OK\"",
+   "#vibeBtn.textContent = \"OK\"",
+   "#sndBtnPd.textContent = \"OK\"",
+   "#vibeBtnPd.textContent = \"OK\"",
+   "#sndBtnCk.textContent = \"OK\"",
+   "#vibeBtnCk.textContent = \"OK\"",
+   "#status.innerHTML = \"ТВОЙ ХОД!\"",
+   "#status.className = \"status battle\"",
+   "#actions.className = \"btn-col\"",
+   "#actions.innerHTML = \"\\n <div class=\\\"btn-row\\\"><button class=\\\"btn outline\\\" onclick=\\\"sendOpponentMessage()\\\">Сообщение</button><button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Сдаться</button></div>\\n <button class=\\\"btn outline\\\" onclick=\\\"leaveGame()\\\" title=\\\"Игра сохранится\\\">Свернуть</button>\\n \""
+  ]
+ },
+ "playing, opponent turn, solo": {
+  "hash": "1d8d0c2e52c474a9",
+  "writes": 2760,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#sndBtn.textContent = \"OK\"",
+   "#vibeBtn.textContent = \"OK\"",
+   "#sndBtnPd.textContent = \"OK\"",
+   "#vibeBtnPd.textContent = \"OK\"",
+   "#sndBtnCk.textContent = \"OK\"",
+   "#vibeBtnCk.textContent = \"OK\"",
+   "#status.innerHTML = \"ХОД СОПЕРНИКА…\"",
+   "#status.className = \"status\"",
+   "#actions.className = \"btn-col\"",
+   "#actions.innerHTML = \"\\n <div class=\\\"btn-row\\\" style=\\\"margin-top:8px\\\"><button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Выйти</button><button class=\\\"btn outline\\\" onclick=\\\"leaveGame()\\\" title=\\\"Игра сохранится\\\">Свернуть</button></div>\\n \""
+  ]
+ },
+ "playing, opponent turn, friend": {
+  "hash": "029039348ae6cad0",
+  "writes": 2760,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#sndBtn.textContent = \"OK\"",
+   "#vibeBtn.textContent = \"OK\"",
+   "#sndBtnPd.textContent = \"OK\"",
+   "#vibeBtnPd.textContent = \"OK\"",
+   "#sndBtnCk.textContent = \"OK\"",
+   "#vibeBtnCk.textContent = \"OK\"",
+   "#status.innerHTML = \"ХОД СОПЕРНИКА…\"",
+   "#status.className = \"status\"",
+   "#actions.className = \"btn-col\"",
+   "#actions.innerHTML = \"\\n <div class=\\\"btn-row\\\"><button class=\\\"btn outline\\\" onclick=\\\"sendOpponentMessage()\\\">Сообщение</button><button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Сдаться</button></div>\\n <button class=\\\"btn outline\\\" onclick=\\\"leaveGame()\\\" title=\\\"Игра сохранится\\\">Свернуть</button>\\n \""
+  ]
+ },
+ "placing, solo": {
+  "hash": "5643f5e3a814c760",
+  "writes": 2759,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#header.classList.add(\"in-game\")",
+   "#app.insertBefore([fn], [fn])",
+   "#actions.className = \"btn-col\"",
+   "#status.innerHTML = \"Расстановка — крути, пока не устроит\"",
+   "#status.className = \"status\"",
+   "#status.style.cursor = \"\"",
+   "#status.onclick = null",
+   "#actions.innerHTML = \"\\n <button class=\\\"btn success\\\" onclick=\\\"autoPlace()\\\">Переставить</button>\\n \\n <button class=\\\"btn primary\\\" onclick=\\\"confirmPlace()\\\">OK, начинаем!</button>\\n \\n \\n \""
+  ]
+ },
+ "placing, friend, not confirmed, host": {
+  "hash": "326b577f361b6947",
+  "writes": 2760,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#header.classList.add(\"in-game\")",
+   "#app.insertBefore([fn], [fn])",
+   "#actions.className = \"btn-col\"",
+   "#status.innerHTML = \" <b>ABCD</b> — Ожидаем соперника…\"",
+   "#status.className = \"status\"",
+   "#status.style.cursor = \"pointer\"",
+   "#status.title = \"Нажми, чтобы скопировать код\"",
+   "#status.onclick = [fn]",
+   "#actions.innerHTML = \"\\n <button class=\\\"btn success\\\" onclick=\\\"autoPlace()\\\">Переставить</button>\\n <button class=\\\"btn primary\\\" onclick=\\\"shareGame()\\\"> Пригласить друга</button>\\n <button class=\\\"btn primary\\\" onclick=\\\"confirmPlace()\\\">OK, начинаем!</button>\\n <button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Сдаться</button>\\n <button class=\\\"btn outline\\\" onclick=\\\"leaveGame()\\\" title=\\\"Игра сохранится\\\">Свернуть</button>\\n \""
+  ]
+ },
+ "placing, friend, confirmed, host": {
+  "hash": "c7333634189728d5",
+  "writes": 2760,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#header.classList.add(\"in-game\")",
+   "#app.insertBefore([fn], [fn])",
+   "#actions.className = \"btn-col\"",
+   "#status.innerHTML = \" <b>ABCD</b> — Ожидаем соперника… OK\"",
+   "#status.className = \"status\"",
+   "#status.style.cursor = \"pointer\"",
+   "#status.title = \"Нажми, чтобы скопировать код\"",
+   "#status.onclick = [fn]",
+   "#actions.innerHTML = \"\\n <button class=\\\"btn success\\\" disabled style=\\\"opacity:0.5;cursor:default\\\">OK, начинаем!</button>\\n <button class=\\\"btn primary\\\" onclick=\\\"shareGame()\\\"> Пригласить друга</button>\\n <button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Сдаться</button>\\n <button class=\\\"btn outline\\\" onclick=\\\"leaveGame()\\\" title=\\\"Игра сохранится\\\">Свернуть</button>\\n \""
+  ]
+ },
+ "placing, friend, confirmed, guest": {
+  "hash": "5340f179849c41a1",
+  "writes": 2760,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#header.classList.add(\"in-game\")",
+   "#app.insertBefore([fn], [fn])",
+   "#actions.className = \"btn-col\"",
+   "#status.innerHTML = \" <b>ABCD</b> — Ожидаем соперника… OK\"",
+   "#status.className = \"status\"",
+   "#status.style.cursor = \"pointer\"",
+   "#status.title = \"Нажми, чтобы скопировать код\"",
+   "#status.onclick = [fn]",
+   "#actions.innerHTML = \"\\n <button class=\\\"btn success\\\" disabled style=\\\"opacity:0.5;cursor:default\\\">OK, начинаем!</button>\\n \\n <button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Сдаться</button>\\n <button class=\\\"btn outline\\\" onclick=\\\"leaveGame()\\\" title=\\\"Игра сохранится\\\">Свернуть</button>\\n \""
+  ]
+ },
+ "placing, strip, stake missing": {
+  "hash": "0abe39198ee56913",
+  "writes": 2759,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"Морской бой — На раздевание\"",
+   "#header.classList.add(\"in-game\")",
+   "#app.insertBefore([fn], [fn])",
+   "#actions.className = \"btn-col\"",
+   "#status.innerHTML = \"Расставь корабли-одежду\"",
+   "#status.className = \"status\"",
+   "#status.style.cursor = \"\"",
+   "#status.onclick = null",
+   "#actions.innerHTML = \"\\n <button class=\\\"btn success\\\" onclick=\\\"autoPlace()\\\">Переставить</button>\\n \\n <button class=\\\"btn strip-btn\\\" onclick=\\\"showStripInfoOverlay()\\\">Загрузить фото</button>\\n \\n \\n \""
+  ]
+ },
+ "placing, strip, stake ready": {
+  "hash": "c066c1bf4a476e88",
+  "writes": 2759,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"Морской бой — На раздевание\"",
+   "#header.classList.add(\"in-game\")",
+   "#app.insertBefore([fn], [fn])",
+   "#actions.className = \"btn-col\"",
+   "#status.innerHTML = \"Расставь корабли-одежду\"",
+   "#status.className = \"status\"",
+   "#status.style.cursor = \"\"",
+   "#status.onclick = null",
+   "#actions.innerHTML = \"\\n <button class=\\\"btn success\\\" onclick=\\\"autoPlace()\\\">Переставить</button>\\n \\n <button class=\\\"btn primary\\\" onclick=\\\"confirmPlace()\\\">Удачи, начинаем</button>\\n \\n \\n \""
+  ]
+ },
+ "roll phase": {
+  "hash": "b5eccd34a4aebad2",
+  "writes": 2770,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#app.insertBefore([fn], [fn])",
+   "#status.innerHTML = \"Бросьте кубик — кто больше, тот ходит первым\"",
+   "#status.className = \"status\"",
+   "body.appendChild([fn])",
+   "#actions.className = \"btn-col\"",
+   "#actions.innerHTML = \"<button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Выйти</button>\""
+  ]
+ },
+ "roll decided, not acknowledged": {
+  "hash": "1d8d85745969e125",
+  "writes": 2764,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#app.insertBefore([fn], [fn])",
+   "#status.innerHTML = \"Бросьте кубик — кто больше, тот ходит первым\"",
+   "#status.className = \"status\"",
+   "#actions.className = \"btn-col\"",
+   "#actions.innerHTML = \"<button class=\\\"btn outline\\\" onclick=\\\"leaveGame(true)\\\">Выйти</button>\""
+  ]
+ },
+ "game over, won": {
+  "hash": "852eabdea4dff89c",
+  "writes": 3093,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#lblOpp.textContent = \"Флот соперника потоплен\"",
+   "#status.innerHTML = \"ПОБЕДА! Ты потопил все корабли соперника!\"",
+   "#status.className = \"status battle\"",
+   "#actions.className = \"btn-col\"",
+   "#actions.innerHTML = \"<div class=\\\"result-notice win\\\">ПОБЕДА!<br><span style=\\\"font-size:13px;font-weight:400\\\">Ты потопил все корабли соперника!</span></div>\"",
+   "localStorage.removeItem(\"sb_game\")",
+   "#app.insertBefore([fn], [fn])",
+   "document.removeEventListener(\"keydown\", [fn])",
+   "#stripLockBtn.style.display = \"none\"",
+   "#helpBtn.style.display = \"none\"",
+   "#statsBtn.title = \"Статистика\"",
+   "#statsBtn.setAttribute(\"aria-label\", \"Статистика\")",
+   "#settingsBtn.title = \"Настройки\"",
+   "#settingsBtn.setAttribute(\"aria-label\", \"Настройки\")",
+   "#helpBtn.title = \"Справка\"",
+   "#helpBtn.setAttribute(\"aria-label\", \"Справка\")",
+   "#stripLockBtn.title = \"Разблокировать режим\"",
+   "#stripLockBtn.setAttribute(\"aria-label\", \"Разблокировать режим\")",
+   "body.appendChild([fn])"
+  ]
+ },
+ "game over, lost": {
+  "hash": "6b8d7923f614b79f",
+  "writes": 3092,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"МОРСКОЙ БОЙ\"",
+   "#lblOpp.textContent = \"Корабли соперника\"",
+   "#status.innerHTML = \"ПОРАЖЕНИЕ Все твои корабли потоплены…\"",
+   "#status.className = \"status battle\"",
+   "#actions.className = \"btn-col\"",
+   "#actions.innerHTML = \"<div class=\\\"result-notice lose\\\">ПОРАЖЕНИЕ<br><span style=\\\"font-size:13px;font-weight:400\\\">Все твои корабли потоплены…</span></div>\"",
+   "localStorage.removeItem(\"sb_game\")",
+   "#app.insertBefore([fn], [fn])",
+   "#stripLockBtn.style.display = \"none\"",
+   "#helpBtn.style.display = \"none\"",
+   "#statsBtn.title = \"Статистика\"",
+   "#statsBtn.setAttribute(\"aria-label\", \"Статистика\")",
+   "#settingsBtn.title = \"Настройки\"",
+   "#settingsBtn.setAttribute(\"aria-label\", \"Настройки\")",
+   "#helpBtn.title = \"Справка\"",
+   "#helpBtn.setAttribute(\"aria-label\", \"Справка\")",
+   "#stripLockBtn.title = \"Разблокировать режим\"",
+   "#stripLockBtn.setAttribute(\"aria-label\", \"Разблокировать режим\")",
+   "body.appendChild([fn])"
+  ]
+ },
+ "game over, strip, waiting for photo": {
+  "hash": "76d9795c7e1621c3",
+  "writes": 3065,
+  "lines": [
+   "#pdArea.style.display = \"none\"",
+   "#ckArea.style.display = \"none\"",
+   "#gameInfo.textContent = \"\"",
+   "#header.classList.add(\"in-game\")",
+   "document.title = \"Морской бой — На раздевание\"",
+   "#status.innerHTML = \"Ожидание фото…\"",
+   "#status.className = \"status battle\""
+  ]
+ }
+}

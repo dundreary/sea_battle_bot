@@ -522,14 +522,7 @@ async function ckCancelWaitingGameRequest(code){
 }
 
 function ckSurrender(){
- const msg = {ru:'Сдаться? Игра будет завершена.',uk:'Здатися? Гра буде завершена.',en:'Surrender? The game will end.'}[lang];
- confirmDialog(t('surrender')||'Surrender?', msg, () => {
- stopGamePoll('checkers');
- const code = ckCode;
- ckCode = null; ckState = null;
- $('ckArea').style.display='none';
- localStorage.removeItem('ck_game');
- api('/api/checkers_surrender',{uid:getUid(),code}).then(()=>showMainMenu());
- });
+ confirmSurrender({pollKey:'checkers', endpoint:'/api/checkers_surrender', areaId:'ckArea',
+  storageKey:'ck_game', getCode:()=>ckCode, clearState:()=>{ckCode=null;ckState=null;}});
 }
 
