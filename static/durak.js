@@ -44,11 +44,11 @@ function showDurak(){
  const resumeHtml = saved ? `<div class="active-game-row" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="resumeDk('${saved}')"><div class="info"><span class="label">🃏</span><span class="code">${saved}</span></div><span class="badge playing"> ${t('durakContinue')}</span></div>` : '';
  $('actions').innerHTML = `
  ${resumeHtml}
- <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('durakNewSolo')}" onclick="dkStartSolo()">
+ <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('durakNewSolo')}" onclick="dkChooseBots('solo')">
  <img src="/static/mode-bot.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('durakNewSolo')}</div>
  </div>
- <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('durakNewMulti')}" onclick="dkNewMulti()">
+ <div class="game-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="${t('durakNewMulti')}" onclick="dkChooseBots('multi')">
  <img src="/static/mode-friend.svg?v=${ASSET_V}" class="card-icon" alt="">
  <div class="card-name">${t('durakNewMulti')}</div>
  </div>
@@ -56,14 +56,55 @@ function showDurak(){
  `;
 }
 
-async function dkStartSolo(){
+// How many bots join the table: 1-3 against bots only, 0-2 next to a friend
+// (four seats at most). The pick is remembered per mode.
+function dkSavedBots(mode){
+ const n=Number(localStorage.getItem('dk_bots_'+mode));
+ return mode==='solo' ? (n>=1&&n<=3?n:1) : (n>=0&&n<=2?n:0);
+}
+function dkChooseBots(mode){
+ const counts = mode==='solo' ? [1,2,3] : [0,1,2];
+ const label = n => n===0 ? t('durakNoBots') : t('durakBots'+n);
+ const saved = dkSavedBots(mode);
+ const returnFocus=document.activeElement;
+ document.querySelectorAll('.dk-bots-overlay').forEach(o=>o.remove());
+ const o=document.createElement('div'); o.className='overlay dk-bots-overlay';
+ o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',t('durakBotsTitle'));
+ o.innerHTML=`<div class="modal"><h2>${t('durakBotsTitle')}</h2>`
+  + counts.map(n=>`<button class="btn ${n===saved?'success':'outline'} dk-bots-pick" data-n="${n}">${label(n)}</button>`).join('')
+  + `<button class="btn outline dk-bots-pick dk-bots-cancel">${t('cancel')}</button></div>`;
+ document.body.appendChild(o);
+ const close=()=>{ o.remove(); if(returnFocus && returnFocus.isConnected) returnFocus.focus(); };
+ o.addEventListener('click',e=>{
+  if(e.target===o){ close(); return; }
+  const b=e.target.closest('.dk-bots-pick'); if(!b) return;
+  if(b.classList.contains('dk-bots-cancel')){ close(); return; }
+  const n=Number(b.dataset.n);
+  localStorage.setItem('dk_bots_'+mode, String(n));
+  o.remove();
+  if(mode==='solo') dkStartSolo(n); else dkNewMulti(n);
+ });
+ const btns=[...o.querySelectorAll('button')];
+ o.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ e.preventDefault(); close(); return; }
+  if(e.key==='Tab'){
+   const first=btns[0], last=btns[btns.length-1];
+   if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
+   else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
+  }
+ });
+ (o.querySelector('.btn.success')||btns[0]).focus();
+}
+
+async function dkStartSolo(bots){
+ if(bots==null) bots=dkSavedBots('solo');
  dkSeq++; dkPendingResult=null;
  const seq=dkSeq;
  currentGameType='durak'; setHelpVisible(false); currentScreen='durak';
  try{ window.Telegram?.WebApp?.BackButton?.show(); }catch(e){}
- const res=await api('/api/durak_new_solo',{difficulty:getDifficulty()});
+ const res=await api('/api/durak_new_solo',{difficulty:getDifficulty(), bots});
  if(seq!==dkSeq) return;
- if(res===null){ showRetry(t('error'), ()=>dkStartSolo()); return; }
+ if(res===null){ showRetry(t('error'), ()=>dkStartSolo(bots)); return; }
  if(!res||!res.ok){ setStatus(t('error')); return; }
  dkCode=res.code; dkSelectedAttack=null; _lastDkSig=null;
  res.state.needs_bot_turn = !!res.needs_bot_turn;
@@ -72,13 +113,14 @@ async function dkStartSolo(){
  if(res.needs_bot_turn) dkRunBot();
 }
 
-async function dkNewMulti(){
+async function dkNewMulti(bots){
+ if(bots==null) bots=dkSavedBots('multi');
  dkSeq++; dkPendingResult=null;
  const seq=dkSeq;
  currentGameType='durak'; setHelpVisible(false); currentScreen='durak';
- const res=await api('/api/durak_new_multi',{});
+ const res=await api('/api/durak_new_multi',{difficulty:getDifficulty(), bots});
  if(seq!==dkSeq) return;
- if(res===null){ showRetry(t('error'), ()=>dkNewMulti()); return; }
+ if(res===null){ showRetry(t('error'), ()=>dkNewMulti(bots)); return; }
  if(!res||!res.ok){ setStatus(t('error')); return; }
  dkCode=res.code; dkSelectedAttack=null; _lastDkSig=null;
  localStorage.setItem('dk_game', dkCode);
@@ -168,7 +210,13 @@ async function dkRefreshState(){
  if(Array.isArray(st.voice) && st.voice.length){ showIncomingVoice(st.voice); st.voice=[]; }
  if(st.code===code && dkState && st.revision < dkState.revision) return;
  const sig=JSON.stringify([st.phase,st.revision,st.hand,st.table,st.legal_actions,st.winner]);
- if(sig===_lastDkSig) return;
+ if(sig===_lastDkSig){
+  // Same position, but bot driving may have passed to this client (the other
+  // player went quiet): pick it up without a redraw.
+  // Driving can also move away from this client: drop the cached flag then.
+  if(dkState && st.revision===dkState.revision){ dkState.needs_bot_turn=!!st.needs_bot_turn; if(st.needs_bot_turn) dkRunBot(); }
+  return;
+ }
  _lastDkSig=sig;
  dkState=st;
  if(st.phase==='finished'){ dkFinish(st); return; }
@@ -193,10 +241,65 @@ function dkNotifyTurn(mine){
  _dkWasMyTurn=mine;
 }
 
+// Hand order: suits grouped with colours alternating (♠ ♥ ♣ ♦), each suit
+// from low to high, trumps last. Display only: the server order is untouched.
+const DK_SUIT_ORDER = {S:0, H:1, C:2, D:3};
+function dkSortHand(hand, trump){
+ return (hand||[]).slice().sort((a,b)=>
+  ((a.suit===trump)-(b.suit===trump))
+  || (DK_SUIT_ORDER[a.suit]-DK_SUIT_ORDER[b.suit])
+  || (a.rank-b.rank));
+}
+
+// Seat name as the player sees it: «Вы», «Друг»/«Соперник», «Бот» or «Бот 2».
+function dkName(st, seat){
+ const p=(st.players||[]).find(x=>x.seat===seat);
+ if(!p) return st.solo ? t('durakBot') : t('durakOpponent');
+ if(p.you) return t('durakYou');
+ if(p.bot){
+  const bots=(st.players||[]).filter(x=>x.bot).length;
+  return bots>1 ? `${t('durakBot')} ${p.bot_no}` : t('durakBot');
+ }
+ return (st.num_players||2)>2 ? t('durakFriend') : t('durakOpponent');
+}
+
+// Three or four at the table: every other player gets a small seat (name, fanned
+// backs, role and status), in turn order starting from the player on your left.
+const DK_OPP_MAX_BACKS = 6;
+function dkOppSeatsHtml(st, playing){
+ const all=st.players||[];
+ const me=all.findIndex(p=>p.you);
+ const order=all.slice(me+1).concat(all.slice(0,me));
+ return `<div class="dk-opps">` + order.map(p=>{
+  const n=Math.max(0,Number(p.count)||0);
+  let status='', cls='', role='';
+  if(!p.joined){ status=t('durakWaiting'); cls='wait'; }
+  else if(p.out && !p.acting){ status=t('durakOut'); cls='wait'; }
+  else if(playing){
+   if(p.role==='defender') role=t('durakDefends');
+   else if(p.role==='attacker') role=t('durakAttacks');
+   if(p.role==='defender' && st.take_pending){ status=t('durakTakeShort'); cls='take'; }
+   else if(p.acting){ status=p.role==='thrower' || (p.role==='attacker' && st.phase==='throw') ? t('durakThrowing') : t('durakMoves'); cls='turn'; }
+   else if(p.passed){ status=t('durakPassed'); cls='wait'; }
+  }
+  const name=dkName(st,p.seat);
+  // A small seat fits about six overlapping backs: past that, show six and the count.
+  const shown=Math.min(n, DK_OPP_MAX_BACKS);
+  return `<div class="dk-opp${p.acting?' active':''}">`
+   + `<span class="dk-name">${dkEsc(name)}${n>shown?` <b class="dk-opp-count">${n}</b>`:''}</span>`
+   + `<div class="dk-opp-hand" style="--n:${Math.max(1,shown-1)}" role="img" aria-label="${dkEsc(name)}: ${n} ${t('durakCardsLeft')}">${'<span class="dk-back" aria-hidden="true"></span>'.repeat(shown)}</div>`
+   + `<span class="dk-role">${role||'&nbsp;'}</span>`
+   + `<span class="dk-status ${cls}">${status||'&nbsp;'}</span>`
+   + `</div>`;
+ }).join('') + `</div>`;
+}
+
 function dkRender(st){
  const playing = st.phase!=='waiting' && st.phase!=='finished';
  const meAttacker = st.role==='attacker';
  const take = !!st.take_pending;
+ const many = (st.num_players||2) > 2 && Array.isArray(st.players);
+ const meP = many ? st.players.find(p=>p.you) : null;
  dkSetHtml('dkInfo', '');
 
  // Opponent: fanned backs, seat label, deck with the trump under it, discard pile.
@@ -219,10 +322,11 @@ function dkRender(st){
  const discard=Math.max(0,Number(st.discard_count)||0);
  const deckLabel=`${t('durakDeck')}: ${deckCount}, ${t('durakTrump')} ${trumpSym}`;
  dkSetHtml('dkStats',
-  `<div class="dk-opp-hand" style="--n:${Math.max(1,opponentCount-1)}" role="img" aria-label="${oppName}: ${opponentCount} ${t('durakCardsLeft')}">${backs}</div>`
+  (many ? dkOppSeatsHtml(st, playing)
+   : `<div class="dk-opp-hand" style="--n:${Math.max(1,opponentCount-1)}" role="img" aria-label="${oppName}: ${opponentCount} ${t('durakCardsLeft')}">${backs}</div>`)
   + `<div class="dk-mid">`
   + `<div class="dk-deck" role="img" aria-label="${deckLabel}">${deck}</div>`
-  + dkSeat(oppStatus, oppCls, playing && !st.my_turn)
+  + (many ? dkSeat('', '', false) : dkSeat(oppStatus, oppCls, playing && !st.my_turn))
   + `<button type="button" class="dk-seat dk-discard" onclick="dkShowHistory()" aria-label="${t('durakHistory')}"><span class="dk-role">${t('durakBeaten')}</span><span class="dk-pile${discard?'':' empty'}" aria-hidden="true"></span><span class="dk-role">${discard}</span></button>`
   + `</div>`);
 
@@ -237,7 +341,7 @@ function dkRender(st){
  const defending = iDefend && st.phase==='defend' && !take;
  dkSetHtml('dkTable', st.table.map((pair,i)=>{
   const selected = dkSelectedAttack===pair.id;
-  const aCls = enter(pair.attack, !iDefend);
+  const aCls = enter(pair.attack, pair.by!=null ? pair.by===st.you : !iDefend);
   const attack = (pair.defense || !defending)
     ? `<span class="dk-slot-a${aCls}">${dkCardHtml(pair.attack)}</span>`
     : `<button type="button" class="dk-attack dk-slot-a${aCls}${selected?' selected':''}" data-id="${pair.id}" aria-pressed="${selected}" aria-label="${t('durakAttack')} ${i+1}: ${dkRank(pair.attack)}${dkSuit(pair.attack)}">${dkCardHtml(pair.attack)}</button>`;
@@ -250,6 +354,8 @@ function dkRender(st){
  let myStatus='', myCls='';
  if(playing && iDefend && take){ myStatus=t('durakTakeShort'); myCls='take'; }
  else if(playing && st.my_turn){ myStatus=t('durakYourTurn'); myCls='turn mine'; }
+ else if(playing && meP && meP.out && !st.my_turn){ myStatus=t('durakOut'); myCls='wait'; }
+ else if(playing && meP && meP.passed){ myStatus=t('durakPassed'); myCls='wait'; }
  dkNotifyTurn(playing && st.my_turn && !(iDefend && take));
  const myRole = playing ? (meAttacker ? t('durakYouAttack') : t('durakYouDefend')) : '';
  dkSetHtml('dkHint', `<div class="dk-me">${dkSeat(myStatus, myCls, playing && st.my_turn)}</div>`);
@@ -276,14 +382,14 @@ function dkRender(st){
  });
  }
  hand.style.setProperty('--n', String(Math.max(1, st.hand.length-1)));
- dkSetHtml('dkHand', st.hand.map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', '+t('durakCardAvailable'):''}" ${legalIds.has(c.id)?'':'disabled'}>${dkFaceHtml(c)}</button>`).join(''));
+ dkSetHtml('dkHand', dkSortHand(st.hand, st.trump_suit).map(c=>`<button type="button" class="dk-card ${['H','D'].indexOf(c.suit)>=0?'red':'black'} ${legalIds.has(c.id)?'legal':(handActive?'idle':'')}" data-id="${c.id}" aria-label="${dkRank(c)}${dkSuit(c)}${legalIds.has(c.id)?', '+t('durakCardAvailable'):''}" ${legalIds.has(c.id)?'':'disabled'}>${dkFaceHtml(c)}</button>`).join(''));
 
  // Main move (Беру / Бито / Пас) spans the full width on top; quit and
  // surrender sit in one row under it.
  const acts=[], subs=[];
  for(const a of st.legal_actions){
  if(a.action==='take') acts.push(`<button class="btn dk-btn-take dk-btn-main" onclick="dkAct('take')">${t('durakTakeShort')}</button>`);
- if(a.action==='end_attack') acts.push(`<button class="btn primary dk-btn-main" onclick="dkAct('end_attack')">${take?t('durakPass'):t('durakBeaten')}</button>`);
+ if(a.action==='end_attack') acts.push(`<button class="btn primary dk-btn-main" onclick="dkAct('end_attack')">${take?t('durakPass'):(meAttacker?t('durakBeaten'):t('durakSkip'))}</button>`);
  }
  let info = '';
  if(st.phase==='waiting'){
@@ -291,7 +397,8 @@ function dkRender(st){
  acts.push(`<button class="btn primary dk-btn-main" onclick="shareGameLink(dkCode)">${t('durakInvite')}</button>`);
  }
  subs.push(`<button class="btn outline" onclick="dkMinimize()">${t('quit')}</button>`);
- if(playing){
+ // A player who is already out (no cards, deck gone) has nothing to surrender.
+ if(playing && !(meP && meP.out)){
  subs.push(`<button class="btn outline" onclick="dkSurrender()">${t('surrender')}</button>`);
  }
  // Game with a friend: text and voice messages, as in backgammon.
@@ -360,22 +467,32 @@ async function dkRunBot(){
  if(!dkValid(code,seq)) return;
  if(res===null){ showRetry(t('error'), ()=>dkRunBot()); return; }
  if(!res || !res.ok){
- if(res && res.error==='stale_revision'){ setStatus(t('dkStale')); _lastDkSig=null; dkRefreshState(); }
+ // In a game with a friend both clients drive the bots; losing that race is normal.
+ if(res && res.error==='stale_revision'){ if(dkState && dkState.solo) setStatus(t('dkStale')); _lastDkSig=null; dkRefreshState(); }
  else setStatus(apiErrorMessage(res && res.error));
  return;
  }
  if(res.state && res.state.code===code && dkState && res.state.revision < dkState.revision) return;
+ if(res.state && dkState && res.state.code===dkState.code && res.state.revision===dkState.revision){
+  // No move was made (bots are driven by the other client now): only the flag changes.
+  dkState.needs_bot_turn=!!res.needs_bot_turn;
+  if(res.needs_bot_turn) setTimeout(()=>dkRunBot(), 220);
+  return;
+ }
  _lastDkSig=null;
  res.state.needs_bot_turn = !!res.needs_bot_turn;
  dkShowGame(res.state);
- if(res.needs_bot_turn) setTimeout(()=>dkRunBot(), 220);
+ // With several bots at the table, slow down a little so each move can be followed.
+ if(res.needs_bot_turn) setTimeout(()=>dkRunBot(), (res.state.num_players||2)>2 ? 450 : 220);
  } finally { dkBotRunning=false; }
 }
 
 function dkShowResult(st){
- const outcome = st.draw ? 'draw' : (st.winner===st.you ? 'win' : 'lose');
- const title = st.draw ? t('durakDraw') : (outcome==='win' ? t('durakWin') : t('durakLose'));
- showResult('🃏', title, t('durak'), false, 'dkStartSolo()', t('again'), outcome);
+ const r = st.result || (st.draw ? 'draw' : (st.winner===st.you ? 'win' : 'loss'));
+ const outcome = r==='draw' ? 'draw' : (r==='win' ? 'win' : 'lose');
+ const title = outcome==='draw' ? t('durakDraw') : (outcome==='win' ? t('durakWin') : t('durakLose'));
+ const bots = st.solo ? Math.max(1, Math.min(3, (st.num_players||2)-1)) : dkSavedBots('solo');
+ showResult('🃏', title, t('durak'), false, `dkStartSolo(${bots})`, t('again'), outcome);
 }
 
 function dkMinimize(){
@@ -386,11 +503,24 @@ function dkMinimize(){
 }
 
 function dkSurrender(){
- const code=dkCode, seq=dkSeq, revision=dkState && dkState.revision;
+ const code=dkCode, seq=dkSeq;
  if(!code) return;
  confirmDialog(t('surrender'),t('durakSurrenderAsk'),async()=>{
- const res=await api('/api/durak_surrender',{code,revision});
- if(!dkValid(code,seq)) return;
+ // Bots keep moving while the dialog is open: take the revision at the
+ // moment of confirming, and on a conflict re-read it once and retry.
+ let revision=dkState && dkState.revision, res=null;
+ for(let attempt=0;attempt<2;attempt++){
+  res=await api('/api/durak_surrender',{code,revision});
+  if(!dkValid(code,seq)) return;
+  if(!(res && res.error==='stale_revision') || attempt) break;
+  const fresh=await api('/api/durak_state',{code});
+  if(!dkValid(code,seq)) return;
+  if(!fresh || !fresh.ok || !fresh.state) break;
+  // This read takes queued messages off the server: show them now.
+  if(Array.isArray(fresh.state.messages) && fresh.state.messages.length) showIncomingMessages(fresh.state.messages);
+  if(Array.isArray(fresh.state.voice) && fresh.state.voice.length) showIncomingVoice(fresh.state.voice);
+  revision=fresh.state.revision;
+ }
  if(res===null){ showRetry(t('error'), ()=>dkSurrender()); return; }
  if(!res||!res.ok){ setStatus(apiErrorMessage(res && res.error)); return; }
  _lastDkSig=null;
@@ -410,9 +540,13 @@ function dkShowHistory(){
  const n=(st.history||[]).length;
  const rows=hist.map((h,i)=>{
   const no=n-i;
-  const result=h.taken ? (h.mine ? t('durakHistOppTook') : t('durakHistYouTook')) : t('durakHistBeaten');
+  const many=(st.num_players||2)>2 && h.defender!=null;
+  const result=!h.taken ? t('durakHistBeaten')
+   : many ? (h.defender===st.you ? t('durakHistYouTook') : `${dkEsc(dkName(st,h.defender))} ${t('durakTook')}`)
+   : (h.mine ? t('durakHistOppTook') : t('durakHistYouTook'));
+  const who=many ? `${dkEsc(dkName(st,h.attacker))} → ${dkEsc(dkName(st,h.defender))}` : (h.mine?t('durakHistYou'):t('durakHistOpp'));
   const pairs=h.pairs.map(p=>`<span class="dk-hist-pair">${dkCardHtml(p.attack)}${p.defense?`<span class="dk-hist-def">${dkCardHtml(p.defense)}</span>`:''}</span>`).join('');
-  return `<div class="dk-hist-row"><div class="dk-hist-head"><span>${no}. ${h.mine?t('durakHistYou'):t('durakHistOpp')}</span><b class="${h.taken?'take':''}">${result}</b></div><div class="dk-hist-cards">${pairs}</div></div>`;
+  return `<div class="dk-hist-row"><div class="dk-hist-head"><span>${no}. ${who}</span><b class="${h.taken?'take':''}">${result}</b></div><div class="dk-hist-cards">${pairs}</div></div>`;
  }).join('');
  const o=document.createElement('div');
  o.className='overlay dk-hist-overlay';

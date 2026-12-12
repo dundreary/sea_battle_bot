@@ -255,7 +255,9 @@ const LANG = {
  durakHintYouTake: 'Вы берёте карты — соперник может подкинуть ещё',
  durakHintYouBeat: 'Вы отбились — соперник может подкинуть ещё',
  durakSurrenderAsk: 'Сдаться и завершить партию?',
- rulesDurak: 'Подкидной Дурак на двоих. 36 карт, по 6 на руку. Атакуй картой, защищайся старшей той же масти или козырем. Можно подкидывать карты тех же достоинств. Если нечем отбиться — бери карты. Первым атакует владелец младшего козыря.',
+ durakBotsTitle: 'Сколько ботов за столом?', durakNoBots: 'Без ботов', durakBots1: '1 бот', durakBots2: '2 бота', durakBots3: '3 бота',
+ durakFriend: 'Друг', durakOut: 'Вышел', durakSkip: 'Пас', durakPassed: 'Пас', durakTook: 'взял',
+ rulesDurak: 'Подкидной Дурак: на двоих или до четырёх игроков с ботами. 36 карт, по 6 на руку. Атакуй картой, защищайся старшей той же масти или козырем. Можно подкидывать карты тех же достоинств. Если нечем отбиться — бери карты. Первым атакует владелец младшего козыря. Подкидывать могут все, кроме отбивающегося. Проигрывает тот, у кого последним остались карты.',
  },
  uk: {
  title: 'Морський бій',
@@ -511,7 +513,9 @@ const LANG = {
  durakHintYouTake: 'Ви берете карти — суперник може підкинути ще',
  durakHintYouBeat: 'Ви відбилися — суперник може підкинути ще',
  durakSurrenderAsk: 'Здатися та завершити партію?',
- rulesDurak: 'Підкидний Дурак удвох. 36 карт, по 6 на руку. Атакуй картою, захищайся старшою тієї ж масті або козирем. Можна підкидати карти тих самих гідностей. Якщо немає чим відбитися — бери карти. Першим атакує власник молодшого козиря.',
+ durakBotsTitle: 'Скільки ботів за столом?', durakNoBots: 'Без ботів', durakBots1: '1 бот', durakBots2: '2 боти', durakBots3: '3 боти',
+ durakFriend: 'Друг', durakOut: 'Вийшов', durakSkip: 'Пас', durakPassed: 'Пас', durakTook: 'взяв',
+ rulesDurak: 'Підкидний Дурак: удвох або до чотирьох гравців з ботами. 36 карт, по 6 на руку. Атакуй картою, захищайся старшою тієї ж масті або козирем. Можна підкидати карти тих самих гідностей. Якщо немає чим відбитися — бери карти. Першим атакує власник молодшого козиря. Підкидати можуть усі, крім того, хто відбивається. Програє той, у кого останнім лишилися карти.',
  },
  en: {
  title: 'Sea Battle',
@@ -767,6 +771,8 @@ const LANG = {
  durakHintYouTake: 'You take the cards — the opponent may throw in more',
  durakHintYouBeat: 'You beat every card — the opponent may throw in more',
  durakSurrenderAsk: 'Surrender and end this game?',
- rulesDurak: 'Throw-in Durak for two. 36 cards, six in hand. Attack with a card; defend with a higher card of the same suit or a trump. You may throw in cards of matching ranks. If you cannot defend, take the cards. The lowest trump starts.',
+ durakBotsTitle: 'How many bots at the table?', durakNoBots: 'No bots', durakBots1: '1 bot', durakBots2: '2 bots', durakBots3: '3 bots',
+ durakFriend: 'Friend', durakOut: 'Out', durakSkip: 'Pass', durakPassed: 'Pass', durakTook: 'took',
+ rulesDurak: 'Throw-in Durak for two, or up to four players with bots. 36 cards, six in hand. Attack with a card; defend with a higher card of the same suit or a trump. You may throw in cards of matching ranks. If you cannot defend, take the cards. The lowest trump starts. Everyone but the defender may throw in. The last player left holding cards loses.',
  }
 };

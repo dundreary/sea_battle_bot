@@ -284,13 +284,18 @@ def _record_match_stats(game_type, game):
             return
         p1_result = "win" if game.winner == game.player1_id else "loss"
     elif game_type == "durak":
-        if game.draw:
-            p1_result = "draw"
-        elif game.winner == 1:
-            p1_result = "win"
-        elif game.winner == 2:
-            p1_result = "loss"
-        else:
+        p1_result = game.result_for(1)
+        if p1_result is None:
+            return
+        if not game.solo and getattr(game, "num_players", 2) > 2:
+            # With bots at the table both people can win (a bot is the durak),
+            # so each person's result is recorded on its own, not mirrored.
+            if not getattr(game, 'finished_at', 0):
+                game.finished_at = time.time()
+            _stats._record_one(game_type, game.code, game.player1_id, p1_result,
+                               game.player2_id, False)
+            _stats._record_one(game_type, game.code, game.player2_id, game.result_for(2),
+                               game.player1_id, False)
             return
     elif game_type == "filler":
         if game.draw:

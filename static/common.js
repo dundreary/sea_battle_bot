@@ -1792,7 +1792,8 @@ async function fetchActiveGames(offset=0){
  }
  var html='<div class="active-games"><h3>'+t('activeGames')+'</h3>';
  for(const g of res.games){
- const exitBtn='<button class="active-game-exit" aria-label="'+{ru:'Сдаться',uk:'Здатися',en:'Surrender'}[lang]+'" title="'+{ru:'Сдаться',uk:'Здатися',en:'Surrender'}[lang]+'" onclick="event.stopPropagation();abandonGame(\''+g.type+'\',\''+g.code+'\')">x</button>';
+ // Durak: a player already out of a 3-4 seat game has nothing to surrender.
+ const exitBtn=g.can_surrender===false ? '' : '<button class="active-game-exit" aria-label="'+{ru:'Сдаться',uk:'Здатися',en:'Surrender'}[lang]+'" title="'+{ru:'Сдаться',uk:'Здатися',en:'Surrender'}[lang]+'" onclick="event.stopPropagation();abandonGame(\''+g.type+'\',\''+g.code+'\')">x</button>';
  if(g.type==='sea_battle'){
  var badge=g.my_turn?'<span class="badge playing"> '+t('yourTurn')+'</span>':'<span class="badge"> '+{ru:'ожидание…',uk:'очікування…',en:'waiting…'}[lang]+'</span>';
  html+='<div class="active-game-row" onclick="resumeSB(\''+g.code+'\')">'+agInfo(g.type)+''+badge+exitBtn+'</div>';

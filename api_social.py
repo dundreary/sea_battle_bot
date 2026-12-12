@@ -165,7 +165,7 @@ def _pop_voice_messages(game, uid):
     return received
 
 
-def _add_active_game(games_list, gtype, code, game, my_turn):
+def _add_active_game(games_list, gtype, code, game, my_turn, can_surrender=True):
     if game.phase in ('finished', 'cancelled'):
         return
     games_list.append({
@@ -173,6 +173,7 @@ def _add_active_game(games_list, gtype, code, game, my_turn):
         'code': code,
         'phase': game.phase,
         'my_turn': my_turn,
+        'can_surrender': can_surrender,
     })
 
 
@@ -206,7 +207,8 @@ def _handle_active_games(data, uid, code):
         elif game_type == 'durak' and g.phase != PHASE_FINISHED:
             pnum = g._member(uid)
             if pnum is not None:
-                _add_active_game(games_list, game_type, game_code, g, g.is_action_player(pnum))
+                _add_active_game(games_list, game_type, game_code, g, g.is_action_player(pnum),
+                                 g.can_surrender(pnum))
         elif game_type == 'filler':
             pnum = g.player_num(uid)
             if pnum is not None:

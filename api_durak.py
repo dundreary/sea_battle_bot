@@ -4,10 +4,13 @@ Shared helpers and state are read through ``_api`` at call time, so code that
 patches ``api.save``, ``api._notify_opponent`` and friends keeps working.
 Import ``api`` first (it imports this module at the end of its own import).
 """
+import time
+
 import api as _api
 from durak import DurakGame
 from durak import PHASE_FINISHED
 from durak import PHASE_WAITING
+from durak import MAX_PLAYERS
 from game import DEFAULT_DIFFICULTY
 
 
@@ -33,12 +36,44 @@ def _check_durak_revision(data, game):
     return None
 
 
+def _parse_bots(data, low, high, default):
+    """Number of bot seats asked for; out-of-range values are clamped."""
+    bots = data.get("bots", default)
+    if type(bots) is not int:
+        return default
+    return max(low, min(high, bots))
+
+
+# A player whose client has not polled for this long hands bot driving over.
+BOT_DRIVER_IDLE = 10.0
+
+
+def _is_bot_driver(game, pnum, now=None):
+    """Exactly one client asks for bot moves (AGENTS.md: one bot request at a
+    time). It is the creator's; the friend takes over while the creator's
+    client has not been seen for ``BOT_DRIVER_IDLE`` seconds."""
+    if game.solo:
+        return pnum == 1
+    now = time.time() if now is None else now
+    seen = getattr(game, "last_activity", {}) or {}
+    p1_seen = seen.get(str(game.player1_id), 0)
+    p1_idle = now - p1_seen > BOT_DRIVER_IDLE
+    return pnum == (2 if p1_idle else 1)
+
+
+def _durak_state(game, pnum):
+    state = game.get_state(pnum)
+    state["needs_bot_turn"] = bool(
+        game.has_bots and state.get("needs_bot_turn") and _is_bot_driver(game, pnum))
+    return state
+
+
 def _durak_result(game, pnum, extra=None):
-    state = game.get_state(pnum, needs_bot_player=2 if game.solo else None)
+    state = _durak_state(game, pnum)
     result = {
         "ok": True,
         "state": state,
-        "needs_bot_turn": bool(game.solo and state.get("needs_bot_turn")),
+        "needs_bot_turn": state["needs_bot_turn"],
     }
     if extra:
         result.update(extra)
@@ -69,12 +104,13 @@ def _handle_durak_new_solo(data, uid, code):
     c = _api.generate_unique_code(DurakGame.generate_code, all_codes)
     try:
         difficulty = int(data.get("difficulty", DEFAULT_DIFFICULTY))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         difficulty = DEFAULT_DIFFICULTY
     rng = _api._durak_rng_factory() if _api._durak_rng_factory else None
-    game = DurakGame(c, uid, solo=True, difficulty=difficulty, rng=rng)
+    bots = _parse_bots(data, 1, MAX_PLAYERS - 1, 1)
+    game = DurakGame(c, uid, solo=True, difficulty=difficulty, rng=rng, bots=bots)
     game.start(uid)
-    state = game.get_state(1, needs_bot_player=2)
+    state = game.get_state(1)
     result = _api._register_new_game(_api.durak_games, _api.durak_player_games, game, state)
     result["needs_bot_turn"] = bool(state.get("needs_bot_turn"))
     return result
@@ -86,7 +122,12 @@ def _handle_durak_new_multi(data, uid, code):
     all_codes = [_api.durak_games, _api.games, _api.pd_games, _api.checkers_games, _api.bg_games]
     c = _api.generate_unique_code(DurakGame.generate_code, all_codes)
     rng = _api._durak_rng_factory() if _api._durak_rng_factory else None
-    game = DurakGame(c, uid, rng=rng)
+    try:
+        difficulty = int(data.get("difficulty", DEFAULT_DIFFICULTY))
+    except (TypeError, ValueError, OverflowError):
+        difficulty = DEFAULT_DIFFICULTY
+    bots = _parse_bots(data, 0, MAX_PLAYERS - 2, 0)
+    game = DurakGame(c, uid, difficulty=difficulty, rng=rng, bots=bots)
     return _api._register_new_game(_api.durak_games, _api.durak_player_games, game, game.get_state(1))
 
 
@@ -118,7 +159,7 @@ def _handle_durak_state(data, uid, code):
     if err:
         return err
     _api._mark_active(game, uid)
-    state = game.get_state(pnum, needs_bot_player=2 if game.solo else None)
+    state = _durak_state(game, pnum)
     state["messages"] = _api._pop_in_game_messages(game, uid)
     state["voice"] = _api._pop_voice_messages(game, uid)
     return {"ok": True, "state": state}
@@ -168,14 +209,19 @@ def _handle_durak_bot_turn(data, uid, code):
     game, pnum, err = _get_durak_game(code, uid)
     if err:
         return err
-    if not game.solo:
+    if not game.has_bots:
         return {"error": "not_solo"}
     rev_err = _check_durak_revision(data, game)
     if rev_err:
         return rev_err
+    if not _is_bot_driver(game, pnum):
+        # Bots are driven by the other client right now: no move from here.
+        return _durak_result(game, pnum)
     state = game.bot_turn()
     if state is None:
-        return {"error": "invalid_move"}
+        # Nothing for a bot to do (the other person's client already moved
+        # it): answer with the fresh state instead of an error.
+        return _durak_result(game, pnum)
     pending = _durak_after_action(game, uid, code, pnum)
     return _durak_result(game, pnum), pending
 
